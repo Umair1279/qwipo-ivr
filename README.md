@@ -2,6 +2,8 @@
 
 A phone IVR that answers Qwipo DigiDukaan retailer calls **before they reach a person**, plus the internal dashboard ops would use to watch it live.
 
+**▶ Live demo: https://qwipo-ivr.onrender.com** (click a scenario in the dark bar to place a test call in your browser)
+
 Retailers call a normal phone number from any keypad phone. The IVR:
 
 - **recognises the retailer by caller ID** and offers their latest order straight away

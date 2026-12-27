@@ -1,0 +1,11 @@
+name: keep-demo-awake
+# Render's free tier sleeps after 15 idle minutes; a visitor would wait ~1 minute for it to wake.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS --max-time 90 https://qwipo-ivr.onrender.com/api/health || true
