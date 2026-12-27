@@ -72,9 +72,13 @@ Environment variables (see `.env.example`): `SUPERVISOR_PHONE` (number that 0 ri
 
 ## Deploy
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Umair1279/qwipo-ivr)
+Deployed on **Railway** as one Docker service (`railway.json`: Dockerfile build, `/api/health` health check). Railway sets `PORT`; set `SUPERVISOR_PHONE` in the service variables to make 0 ring a real number.
 
-`render.yaml` sets up a free Docker web service. Any Docker host works (Railway, Fly.io, Cloud Run).
+```bash
+railway login && railway init && railway up && railway domain
+```
+
+Any Docker host works (Render, Fly.io, Cloud Run).
 
 ## Live phone calls
 
