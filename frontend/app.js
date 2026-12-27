@@ -417,13 +417,13 @@
         // Natural Sarvam voice from the server when configured; otherwise the browser's own voice.
         const serverFirst = ui.premiumVoice || !voice;
         try {
-          if (serverFirst) await this.sayServer(seg.audio_key, my);
+          if (serverFirst) { for (const key of (seg.clips || [])) { if (my !== this.token) return; await this.sayServer(key, my); } }
           else { for (const s of sentences) { if (my !== this.token) return; await this.sayBrowser(s, voice, my); } }
         } catch {
           try {
             if (my !== this.token) return;
             if (serverFirst && voice) { for (const s of sentences) { if (my !== this.token) return; await this.sayBrowser(s, voice, my); } }
-            else if (!serverFirst) await this.sayServer(seg.audio_key, my);
+            else if (!serverFirst) { for (const key of (seg.clips || [])) { if (my !== this.token) return; await this.sayServer(key, my); } }
             else throw new Error("no voice");
           } catch {
             if (!this.warned[seg.lang]) { this.warned[seg.lang] = true; sysBubble(`No ${seg.lang === "te" ? "Telugu" : seg.lang === "hi" ? "Hindi" : "English"} voice available in this browser: follow the transcript.`); }

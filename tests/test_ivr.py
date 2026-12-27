@@ -74,13 +74,13 @@ def test_phone_formats_are_normalised(day_engine):
 def test_unknown_caller_gets_generic_menu(day_engine):
     r = run(day_engine, UNKNOWN, "1")
     assert r.metadata["matched_retailer"] is None
-    assert "4-digit order number" in r.spoken_text
+    assert "four-digit order number" in r.spoken_text
 
 
 def test_known_caller_press_1_reads_latest_order_directly(day_engine):
     r = run(day_engine, KNOWN, "1", "1")
     assert r.state == "ORDER_READBACK"
-    assert "out for delivery" in r.spoken_text and "Today 4:30 PM" in r.spoken_text
+    assert "out for delivery" in r.spoken_text and "today by 4:30 PM" in r.spoken_text
 
 
 # 2. Languages ------------------------------------------------------------------------
@@ -114,7 +114,7 @@ def test_skip_language_menu(day_engine):
     db.update_settings({"skip_language_menu": "true"})
     r = day_engine.start_call("S1", KNOWN, "simulator")
     assert r.state == "MAIN_MENU"
-    assert r.spoken_text.startswith("Thank you for calling Qwipo DigiDukaan support. Welcome back")
+    assert r.spoken_text.startswith("Namaste! Thank you for calling Qwipo DigiDukaan support. Welcome back")
 
 
 # 3. Order tracking -------------------------------------------------------------------
@@ -126,7 +126,7 @@ def test_manual_order_lookup(day_engine):
 
 def test_distributor_closure_is_announced(day_engine):
     r = run(day_engine, UNKNOWN, "1", "1", "6290")
-    assert "distributor is closed today" in r.spoken_text and "Tomorrow 9 AM" in r.spoken_text
+    assert "distributor is closed today" in r.spoken_text and "tomorrow at 9 AM" in r.spoken_text
 
 
 def test_readback_marks_auto_resolved_and_whatsapp(day_engine):
@@ -144,7 +144,7 @@ def test_order_edit_is_reflected_on_next_readback(client):
     res = client.put("/api/orders/4821", json={"status": "delayed", "eta": "Today 6:15 PM"})
     assert res.status_code == 200
     r = client.post("/api/sim/input", json={"call_sid": sid, "digits": "1"}).json()  # "hear again"
-    assert "delayed" in r["spoken_text"] and "Today 6:15 PM" in r["spoken_text"]
+    assert "running a little late" in r["spoken_text"] and "today by 6:15 PM" in r["spoken_text"]
 
 
 # 4. Disputes -------------------------------------------------------------------------
@@ -155,7 +155,7 @@ def test_dispute_creates_ticket(day_engine, key, issue):
     t = tickets()[-1]
     assert t["issue_type"] == issue and t["order_id"] == "5104" and t["retailer_name"] == "Balaji Super Mart"
     assert t["ticket_id"] == r.metadata["ticket_id"] and t["ticket_id"].startswith("QWP-")
-    assert "Q W P" in r.spoken_text
+    assert "ticket number is " + " ".join(t["ticket_id"][4:]) in r.spoken_text and "Q W P" not in r.spoken_text
     assert session("T1")["outcome"] == "ticket_created"
 
 
@@ -202,13 +202,13 @@ def test_input_after_call_ended_is_ignored(day_engine):
 # 6. Business hours -------------------------------------------------------------------
 def test_business_hours_transfer(day_engine):
     r = run(day_engine, KNOWN, "1", "0")
-    assert r.action == "dial" and "Connecting you" in r.spoken_text and tickets() == []
+    assert r.action == "dial" and "connect you to a Qwipo support supervisor" in r.spoken_text and tickets() == []
 
 
 def test_after_hours_books_callback():
     eng = IVREngine(clock=NIGHT, supervisor_phone="+919000000001")
     r = run(eng, KNOWN, "1", "0")
-    assert r.action == "hangup" and "8 AM to 8 PM" in r.spoken_text
+    assert r.action == "hangup" and "between 8 AM and 8 PM" in r.spoken_text
     assert tickets()[-1]["issue_type"] == "after_hours_callback"
     assert session("T1")["outcome"] == "callback_scheduled"
 
@@ -396,10 +396,11 @@ def fake_sarvam(monkeypatch):
 def test_twilio_plays_sarvam_audio_with_absolute_urls(client, fake_sarvam):
     r = client.post("/api/twilio/voice", data={"CallSid": "V1", "From": KNOWN})
     plays = [p.text for p in ET.fromstring(r.text).iter("Play")]
-    assert len(plays) == 3 and all(p.startswith("http://testserver/api/audio/") for p in plays)
-    audio = client.get(plays[1].replace("http://testserver", ""))
-    assert audio.status_code == 200 and audio.headers["content-type"] == "audio/mpeg"
-    assert fake_sarvam[-1][0] == "te"  # Telugu sentence synthesised by Sarvam
+    assert len(plays) >= 3 and all(p.startswith("http://testserver/api/audio/") for p in plays)
+    for p in plays:
+        audio = client.get(p.replace("http://testserver", ""))
+        assert audio.status_code == 200 and audio.headers["content-type"] == "audio/mpeg"
+    assert any(lang == "te" for lang, _ in fake_sarvam)  # Telugu sentence synthesised by Sarvam
 
 
 def test_twilio_uses_builtin_say_when_configured(client, monkeypatch):
@@ -431,13 +432,13 @@ def test_neural_voice_is_default_without_sarvam(client, monkeypatch):
     clear_audio_cache()
     r = client.post("/api/twilio/voice", data={"CallSid": "V3", "From": KNOWN})
     plays = [p.text for p in ET.fromstring(r.text).iter("Play")]
-    assert len(plays) == 3
-    assert client.get(plays[1].replace("http://testserver", "")).content == b"neural-te"
+    assert len(plays) >= 3
+    assert b"neural-te" in [client.get(p.replace("http://testserver", "")).content for p in plays]
 
 
 def test_sim_segments_carry_audio_keys(client):
     r = client.post("/api/sim/start", json={"caller_phone": KNOWN}).json()
-    assert all(len(seg["audio_key"]) == 24 for seg in r["segments"])
+    assert all(seg["clips"] and all(len(k) == 24 for k in seg["clips"]) for seg in r["segments"])
 
 
 # Ring my phone ------------------------------------------------------------------------
@@ -494,3 +495,66 @@ def test_outbound_call_as_self_is_unregistered(client):
                 data={"CallSid": "OB2", "From": "+15550001111", "To": "+919876543210", "Direction": "outbound-api"})
     call = client.get("/api/calls").json()[0]
     assert call["matched_retailer"] is None and call["caller_phone"] == "+919876543210"
+
+
+
+def test_natural_time_phrases_in_all_languages():
+    from backend.localization import humanize_time as h, format_hour as f
+    assert h("Today 4:30 PM", "en") == "today by 4:30 PM"
+    assert h("Today 4:30 PM", "hi") == "आज शाम 4:30 बजे तक"
+    assert h("Today 4:30 PM", "te") == "ఈ రోజు సాయంత్రం 4:30 కల్లా"
+    assert h("Today 11:10 AM", "en", "at") == "today at 11:10 AM"
+    assert h("Tomorrow 10:00 AM", "te", "at") == "రేపు ఉదయం 10 గంటలకు"
+    assert h("Today 7:00 PM", "hi") == "आज शाम 7 बजे तक"
+    assert h("Today 7:00 PM, heavy traffic", "en") == "today by 7 PM, because of heavy traffic"
+    assert h("whenever it arrives", "hi") == "whenever it arrives"  # free text passes through
+    assert (f("08:00", "en"), f("20:00", "hi"), f("08:00", "te")) == ("8 AM", "रात 8 बजे", "ఉదయం 8 గంటల")
+
+
+def test_hindi_callback_uses_spoken_hours():
+    eng = IVREngine(clock=NIGHT, supervisor_phone="+919000000001")
+    r = run(eng, KNOWN, "3", "0")
+    assert "सुबह 8 बजे से रात 8 बजे के बीच" in r.spoken_text
+
+
+
+def test_split_for_speech_keeps_text_and_merges_short_sentences():
+    text = "Sure. Please type your four-digit order number, and then press the hash key. Thanks!"
+    parts = tts.split_for_speech(text)
+    assert " ".join(parts) == text
+    assert parts[0].startswith("Sure. Please type")  # "Sure." is not a clip on its own
+    te = "మళ్ళీ వినడానికి 1 నొక్కండి. ఈ ఆర్డర్‌లో సమస్య గురించి చెప్పడానికి 2 నొక్కండి. లేదా, మా టీమ్‌తో మాట్లాడటానికి 0 నొక్కండి."
+    assert " ".join(tts.split_for_speech(te)) == te and len(tts.split_for_speech(te)) >= 2
+
+
+
+def test_warmup_texts_match_live_prompts(client):
+    texts = set(app_module.engine.warmup_texts())
+    r = client.post("/api/sim/start", json={"caller_phone": KNOWN}).json()
+    r = client.post("/api/sim/input", json={"call_sid": r["call_sid"], "digits": "2"}).json()   # Telugu menu
+    r = client.post("/api/sim/input", json={"call_sid": r["call_sid"], "digits": "1"}).json()   # readback
+    live = {("te", c) for c in tts.split_for_speech(r["spoken_text"])}
+    assert live <= texts  # every clip of the live readback was pre-generated
+
+
+def test_daily_sarvam_budget_switches_to_free_voice(monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "k")
+    monkeypatch.setattr(tts, "SARVAM_DAILY_CHARS", 10)
+    monkeypatch.setattr(tts, "_budget", {"day": "", "chars": 0})
+    monkeypatch.setattr(tts, "_sarvam", lambda l, t: b"sarvam")
+    monkeypatch.setattr(tts, "_edge", lambda l, t: b"edge")
+    assert tts.synthesize("en", "short") == b"sarvam"           # 5 chars: within budget
+    assert tts.synthesize("en", "this one is too long") == b"edge"  # would exceed 10 chars
+
+
+def test_bundled_audio_is_served_without_synthesis(client, monkeypatch, tmp_path):
+    monkeypatch.setenv("SARVAM_API_KEY", "k")
+    monkeypatch.setenv("VOICE_MODE", "neural")
+    monkeypatch.setattr(tts, "BUNDLED_DIR", str(tmp_path))
+    monkeypatch.setattr(tts, "_sarvam", lambda l, t: (_ for _ in ()).throw(AssertionError("should not synthesise")))
+    clear_audio_cache()
+    key = tts.register("en", "Bundled hello there, this is a test sentence.", prefetch=False)
+    folder = tmp_path / tts.voice_signature("sarvam")
+    folder.mkdir()
+    (folder / f"{key}.mp3").write_bytes(b"from-bundle")
+    assert client.get(f"/api/audio/{key}.mp3").content == b"from-bundle"

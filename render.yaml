@@ -8,6 +8,8 @@ services:
     envVars:
       - key: SARVAM_API_KEY
         sync: false
+      - key: SARVAM_DAILY_CHARS
+        value: "6000"
       - key: TWILIO_ACCOUNT_SID
         sync: false
       - key: TWILIO_AUTH_TOKEN

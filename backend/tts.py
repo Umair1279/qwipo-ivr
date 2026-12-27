@@ -19,7 +19,9 @@ import io
 import json
 import logging
 import os
+import re
 import threading
+import time
 import urllib.error
 import urllib.request
 from collections import OrderedDict
@@ -58,14 +60,67 @@ def provider_name() -> str:
     return "Sarvam AI Bulbul" if sarvam_enabled() else "Microsoft neural (Neerja · Shruti · Swara)"
 
 
+_SENTENCE_END = re.compile(r"(?<=[.!?।])\s+")
+_sarvam_slots = threading.BoundedSemaphore(int(os.environ.get("SARVAM_CONCURRENCY", "3")))
+
+
+def split_for_speech(text: str, min_len: int = 40) -> list[str]:
+    """Split a prompt into sentence clips, merging very short sentences into the next one."""
+    out: list[str] = []
+    buf = ""
+    for sentence in (x.strip() for x in _SENTENCE_END.split(text or "")):
+        if not sentence:
+            continue
+        buf = f"{buf} {sentence}".strip()
+        if len(buf) >= min_len:
+            out.append(buf)
+            buf = ""
+    if buf:
+        if out and len(buf) < min_len // 2:
+            out[-1] = f"{out[-1]} {buf}"
+        else:
+            out.append(buf)
+    return out or [text]
+
+
 def clip_key(lang: str, text: str) -> str:
     return hashlib.sha256(f"{lang}|{text}".encode()).hexdigest()[:24]
 
 
-def _cache_dir() -> str:
-    d = os.path.join(os.path.dirname(os.path.abspath(db.DATABASE_PATH)), "tts_cache")
+BUNDLED_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "voice_cache")
+SARVAM_DAILY_CHARS = int(os.environ.get("SARVAM_DAILY_CHARS", "6000"))  # ~Rs 18/day at Rs 3 per 1k chars
+_budget = {"day": "", "chars": 0}
+_budget_lock = threading.Lock()
+
+
+def voice_signature(provider: str) -> str:
+    """Folder name for cached audio, so clips from different voices are never mixed."""
+    if provider == "sarvam":
+        model = os.environ.get("SARVAM_MODEL", "bulbul:v3").replace(":", "_")
+        return f"sarvam-{model}-{os.environ.get('SARVAM_SPEAKER', 'priya')}"
+    return provider
+
+
+def preferred_provider() -> str:
+    return "sarvam" if sarvam_enabled() else "edge"
+
+
+def _cache_dir(provider: Optional[str] = None) -> str:
+    d = os.path.join(os.path.dirname(os.path.abspath(db.DATABASE_PATH)), "tts_cache",
+                     voice_signature(provider or preferred_provider()))
     os.makedirs(d, exist_ok=True)
     return d
+
+
+def _within_budget(text: str) -> bool:
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    with _budget_lock:
+        if _budget["day"] != today:
+            _budget.update(day=today, chars=0)
+        if _budget["chars"] + len(text) > SARVAM_DAILY_CHARS:
+            return False
+        _budget["chars"] += len(text)
+        return True
 
 
 def register(lang: str, text: str, prefetch: bool = True) -> str:
@@ -93,7 +148,7 @@ def _safe_get(key: str) -> None:
 
 
 def get_audio(key: str) -> Optional[bytes]:
-    """MP3 bytes for a registered clip, synthesising once and caching."""
+    """MP3 bytes for a registered clip: memory, then audio shipped with the app, then disk cache, then synthesis."""
     if key in _mem:
         _mem.move_to_end(key)
         return _mem[key]
@@ -102,19 +157,24 @@ def get_audio(key: str) -> Optional[bytes]:
     with lock:  # concurrent requests for the same clip synthesise it only once
         if key in _mem:
             return _mem[key]
-        path = os.path.join(_cache_dir(), f"{key}.mp3")
-        if os.path.exists(path):
-            with open(path, "rb") as f:
-                data = f.read()
-        else:
+        sig = voice_signature(preferred_provider())
+        data = None
+        for path in (os.path.join(BUNDLED_DIR, sig, f"{key}.mp3"), os.path.join(_cache_dir(), f"{key}.mp3")):
+            if os.path.exists(path):
+                with open(path, "rb") as f:
+                    data = f.read()
+                break
+        if data is None:
             found = lookup(key)
             if not found:
                 return None
             data = synthesize(*found)
-            # only persist high-quality audio, so adding a Sarvam key later replaces fallback clips
-            if _last_provider.get(key) in ("sarvam", "edge"):
-                with open(path, "wb") as f:
+            used = _last_provider.get(key)
+            if used in ("sarvam", "edge"):
+                with open(os.path.join(_cache_dir(used), f"{key}.mp3"), "wb") as f:
                     f.write(data)
+            if used != preferred_provider():
+                return data  # a fallback voice: serve it, but let the preferred voice be tried next time
         _mem[key] = data
         while len(_mem) > 400:
             _mem.popitem(last=False)
@@ -123,13 +183,16 @@ def get_audio(key: str) -> Optional[bytes]:
 
 def synthesize(lang: str, text: str) -> bytes:
     key = clip_key(lang, text)
-    if sarvam_enabled():
-        try:
-            data = _sarvam(lang, text)
-            _last_provider[key] = "sarvam"
-            return data
-        except Exception as e:
-            log.warning("Sarvam TTS failed (%s); trying neural fallback", e)
+    if sarvam_enabled() and _within_budget(text):
+        for attempt in range(2):  # one retry (e.g. a brief rate limit) before switching voices
+            try:
+                with _sarvam_slots:
+                    data = _sarvam(lang, text)
+                _last_provider[key] = "sarvam"
+                return data
+            except Exception as e:
+                log.warning("Sarvam TTS failed (attempt %d): %s", attempt + 1, e)
+                time.sleep(0.8)
     try:
         data = _edge(lang, text)
         _last_provider[key] = "edge"
@@ -148,8 +211,9 @@ def _sarvam(lang: str, text: str) -> bytes:
         "model": os.environ.get("SARVAM_MODEL", "bulbul:v3"),
         "speaker": os.environ.get("SARVAM_SPEAKER", "priya"),
         "pace": float(os.environ.get("SARVAM_PACE", "1.0")),
-        "speech_sample_rate": 22050,
+        "speech_sample_rate": 24000,
         "output_audio_codec": "mp3",
+        "enable_preprocessing": True,  # reads times like 4:30 PM and mixed Hindi/English naturally
     }
     req = urllib.request.Request(
         SARVAM_URL, data=json.dumps(body).encode(), method="POST",

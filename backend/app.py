@@ -23,25 +23,45 @@ from .adapters import exotel, simulator, twilio
 from .ivr_engine import ISSUE_LABELS, IVREngine
 from .localization import LANGUAGE_MENU_SEGMENTS, LANGS, STATUS_LABEL, t
 
+def _load_dotenv(path: str = os.path.join(os.path.dirname(__file__), "..", ".env")) -> None:
+    """Local development only: read KEY=VALUE lines from .env (never committed, never in the image)."""
+    if os.path.exists(path):
+        for line in open(path, encoding="utf-8"):
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip())
+
+
+if os.environ.get("TTS_PREFETCH") != "0":  # tests set this and must not pick up local keys
+    _load_dotenv()
+
 engine = IVREngine()
 FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
 
-def _prewarm() -> None:
-    """Synthesise the fixed prompts at boot so the first call never waits for audio."""
-    clips = list(LANGUAGE_MENU_SEGMENTS)
-    for lang in LANGS:
-        for parts in (["menu_unknown"], ["welcome", "menu_unknown"], ["ask_order"], ["dispute_menu"]):
-            clips.append((lang, " ".join(t(k, lang) for k in parts)))
-    for lang, text in clips:
-        tts.get_audio(tts.register(lang, text, prefetch=False))
+def _prewarm(order_ids=None) -> None:
+    """Generate audio for every predictable prompt so callers never wait for speech synthesis."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(item):
+        try:
+            tts.get_audio(tts.register(item[0], item[1], prefetch=False))
+        except Exception:
+            pass
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(one, engine.warmup_texts(order_ids)))
+
+
+def _prewarm_async(order_ids=None) -> None:
+    if tts.server_voice_enabled() and os.environ.get("TTS_PREFETCH", "1") != "0":
+        threading.Thread(target=_prewarm, args=(order_ids,), daemon=True).start()
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.init_db()
-    if tts.server_voice_enabled() and os.environ.get("TTS_PREFETCH", "1") != "0":
-        threading.Thread(target=_prewarm, daemon=True).start()
+    _prewarm_async()
     yield
 
 
@@ -367,9 +387,11 @@ def orders():
 @app.post("/api/orders", status_code=201)
 def create_order(body: dict = Body(...)):
     try:
-        return order_service.create_order(body)
+        o = order_service.create_order(body)
     except order_service.OrderValidationError as e:
         raise HTTPException(422, str(e))
+    _prewarm_async([o["order_id"]])
+    return o
 
 
 @app.put("/api/orders/{order_id}")
@@ -380,6 +402,7 @@ def update_order(order_id: str, body: dict = Body(...)):
         raise HTTPException(422, str(e))
     if not o:
         raise HTTPException(404, "order not found")
+    _prewarm_async([order_id])  # the next caller hears the new status without waiting
     return o
 
 

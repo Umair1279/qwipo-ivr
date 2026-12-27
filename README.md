@@ -32,7 +32,7 @@ Open the app and click a scenario in the dark **"Try it in 60 seconds"** bar. A 
 ## Real phone calls and natural voices
 
 - **Ring my phone:** with Twilio configured, a visitor types their Indian mobile number on the dashboard and the IVR calls them within seconds. They answer and press keys on their real phone, and the call shows live on the dashboard ([setup](docs/TWILIO_SETUP.md)).
-- **Natural Indian voices, free:** prompts are spoken by Microsoft neural voices (Neerja for Indian English, Shruti for Telugu, Swara for Hindi) in the simulator and on real calls, with no API key. With `SARVAM_API_KEY` set, **Sarvam AI Bulbul** is used instead. Audio is generated once per prompt and cached; the fixed menus are synthesised at boot so the first call doesn't wait. gTTS is the last-resort fallback so the demo never goes silent.
+- **Natural Indian voices:** prompts are spoken by **Sarvam AI Bulbul** (voice "Priya": Indian English, Telugu, Hindi), in the simulator and on real calls. Prompts are written to be spoken (natural times like "आज शाम 4:30 बजे तक"), split into sentence clips, and every predictable prompt ships **pre-generated** in `backend/voice_cache/`, so playback starts instantly and deploys cost nothing. New sentences (ticket numbers, edited orders) are generated on the fly while earlier sentences play, under a daily character cap (`SARVAM_DAILY_CHARS`). Without a Sarvam key, free Microsoft neural voices (Neerja, Shruti, Swara) are used; gTTS is the last resort so the demo never goes silent. Regenerate the bundle after changing prompts with `scripts/bundle_voice.py`.
 
 ## What's inside
 
@@ -41,14 +41,15 @@ backend/
   ivr_engine.py      provider-agnostic state machine (no HTTP, no XML inside)
   order_service.py   the only module that reads orders → swap for Qwipo's order API
   localization.py    every prompt in en-IN / te-IN / hi-IN
-  tts.py             neural voices (Sarvam if keyed, else Microsoft neural, gTTS last), cached audio clips for simulator + phone
+  tts.py             Sarvam Bulbul voice (Microsoft neural / gTTS fallbacks), clip cache, daily cap
+  voice_cache/       pre-generated Sarvam audio for every predictable prompt, cached audio clips for simulator + phone
   adapters/exotel.py Exotel App Bazaar: Gather JSON, Passthru 200/302, Greeting text/plain
   adapters/twilio.py TwiML (<Gather>, <Say> per language, <Dial>)
   adapters/simulator.py  browser softphone + provider payload previews
   app.py             FastAPI: webhooks + ops API + serves the dashboard
   db.py              SQLite schema + sample data
 frontend/            Ops Control Room (plain HTML/CSS/JS, no build step)
-tests/test_ivr.py    56 pytest cases
+tests/test_ivr.py    62 pytest cases
 docs/                demo script, Exotel and Twilio setup
 ```
 
@@ -69,7 +70,7 @@ docs/                demo script, Exotel and Twilio setup
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/uvicorn backend.app:app --reload        # http://localhost:8000
-.venv/bin/python -m pytest tests -q               # 56 passed
+.venv/bin/python -m pytest tests -q               # 62 passed
 ```
 
 or `docker build -t qwipo-ivr . && docker run -p 8000:8000 qwipo-ivr`.

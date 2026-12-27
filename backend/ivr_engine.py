@@ -16,8 +16,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 
 from . import db, order_service, tts
-from .localization import (LANG_NAMES, LANGUAGE_MENU_SEGMENTS, HUB_TEXT, STATUS_LABEL, STATUS_TEXT, T,
-                           format_hour, spell_digits, spoken_ticket, t)
+from .localization import (LANG_NAMES, LANGS, LANGUAGE_MENU_ENGLISH, LANGUAGE_MENU_SEGMENTS, HUB_TEXT,
+                           STATUS_LABEL, STATUS_TEXT, format_hour, humanize_time, spell_digits, spoken_ticket, t)
 
 IST = timezone(timedelta(hours=5, minutes=30))  # India has no daylight saving time
 MAX_RETRIES = 2
@@ -128,6 +128,33 @@ class IVREngine:
         handler = getattr(self, f"_on_{s['current_state'].lower()}")
         prefix = handler(s, digits)
         return self._emit(s, prefix=prefix)
+
+    def warmup_texts(self, order_ids: Optional[list] = None) -> list[tuple[str, str]]:
+        """Every predictable prompt (menus, order status per order) as (lang, clip text), so audio can be
+        generated before anyone calls. Uses the same rendering path as live calls, so the text matches exactly."""
+        orders = order_service.list_orders()
+        if order_ids is not None:
+            orders = [o for o in orders if o["order_id"] in order_ids]
+        out: list[tuple[str, str]] = []
+
+        def add(lang, state, **extra):
+            s = {"current_state": state, "context": extra.pop("context", {}), "matched_retailer": None,
+                 "latest_order_id": None, "selected_order_id": None, **extra}
+            parts, _ = self._state_prompt(s)
+            text = " ".join(p(lang) for p in parts)
+            out.extend((lang, chunk) for chunk in tts.split_for_speech(text))
+
+        out.extend(LANGUAGE_MENU_SEGMENTS)
+        for lang in LANGS:
+            if order_ids is None:
+                for welcome in (False, True):
+                    add(lang, MAIN_MENU, context={"welcome": True} if welcome else {})
+                add(lang, AWAIT_ORDER_ID)
+                add(lang, DISPUTE_MENU)
+            for o in orders:
+                add(lang, ORDER_READBACK, selected_order_id=o["order_id"])
+                add(lang, MAIN_MENU, matched_retailer=o["retailer_name"], latest_order_id=o["order_id"])
+        return list(dict.fromkeys(out))
 
     def current_response(self, call_sid: str) -> Optional[IVRResponse]:
         s = self._load(call_sid)
@@ -310,8 +337,8 @@ class IVREngine:
         s["outcome"] = "callback_scheduled"
         s["path_history"].append(f"{ISSUE_LABELS[issue]}: ticket {ticket}")
         return prefix + [P("callback", ticket=spoken_ticket(ticket),
-                           start=format_hour(settings["business_hours_start"]),
-                           end=format_hour(settings["business_hours_end"]))]
+                           start={l: format_hour(settings["business_hours_start"], l) for l in LANGS},
+                           end={l: format_hour(settings["business_hours_end"], l) for l in LANGS})]
 
     def _create_ticket(self, s, issue_type: str, order_id: Optional[str]) -> str:
         retailer = s["matched_retailer"]
@@ -349,11 +376,16 @@ class IVREngine:
             if not order:  # deleted between calls: fall back to manual entry
                 s["current_state"] = AWAIT_ORDER_ID
                 return self._state_prompt(s)
+            delivered = order["status"] == "delivered"
             parts = [P("readback", order=spell_digits(order["order_id"]), name=order["retailer_name"],
                        status=STATUS_TEXT[order["status"]], hub=HUB_TEXT[order["hub_city"]]),
-                     P("eta_delivered" if order["status"] == "delivered" else "eta_expected", eta=order["eta"])]
+                     P("eta_delivered" if delivered else "eta_expected",
+                       eta={l: humanize_time(order["eta"], l, "at" if delivered else "by") for l in LANGS})]
             if not order["distributor_open"]:
-                parts.append(P("distributor_closed", next=order["next_delivery_date"] or "to be confirmed"))
+                nxt = order["next_delivery_date"]
+                parts.append(P("distributor_closed", next={
+                    l: humanize_time(nxt, l, "at") if nxt else {"en": "yet to be confirmed", "hi": "अभी तय नहीं",
+                                                                "te": "ఇంకా ఖరారు కాలేదు"}[l] for l in LANGS}))
             parts += [P("whatsapp"), P("readback_options")]
             return parts, one
         if state == DISPUTE_MENU:
@@ -370,8 +402,7 @@ class IVREngine:
             # Multilingual menu: each sentence in its own voice
             segs = [{"lang": "en", "text": t("invalid", "en")}] if prefix else []
             segs += [{"lang": l, "text": txt} for l, txt in LANGUAGE_MENU_SEGMENTS]
-            english = ((t("invalid", "en") + " ") if prefix else "") + \
-                "Thank you for calling Qwipo DigiDukaan support. For English, press 1. For Telugu, press 2. For Hindi, press 3."
+            english = ((t("invalid", "en") + " ") if prefix else "") + LANGUAGE_MENU_ENGLISH
             expected = {"max_digits": 1, "finish_on_key": ""}
             action, target = "gather", None
         else:
@@ -385,9 +416,9 @@ class IVREngine:
             if action != "gather":
                 expected = {}
 
-        for seg in segs:  # every spoken sentence gets a fetchable audio clip
-            seg["audio_key"] = tts.register(seg["lang"], seg["text"],
-                                            prefetch=os.environ.get("TTS_PREFETCH", "1") != "0")
+        prefetch = os.environ.get("TTS_PREFETCH", "1") != "0"
+        for seg in segs:  # sentence-sized audio clips: first one is ready fast, shared ones are reused
+            seg["clips"] = [tts.register(seg["lang"], chunk, prefetch=prefetch) for chunk in tts.split_for_speech(seg["text"])]
         spoken = " ".join(x["text"] for x in segs)
         resp = IVRResponse(
             call_sid=s["call_sid"], spoken_text=spoken, english_translation=english, language=lang,
