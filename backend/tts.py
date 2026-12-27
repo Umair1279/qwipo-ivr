@@ -1,8 +1,9 @@
 """Speech synthesis shared by the browser simulator and real phone calls.
 
 Provider order:
-  1. Sarvam AI Bulbul (natural Indian voices for en-IN / te-IN / hi-IN) if SARVAM_API_KEY is set
-  2. gTTS (free, robotic) as a fallback so the demo never goes silent
+  1. Sarvam AI Bulbul, if SARVAM_API_KEY is set
+  2. Microsoft neural voices via edge-tts (free, no key): Neerja (en-IN), Shruti (te-IN), Swara (hi-IN)
+  3. gTTS as a last resort so the demo never goes silent
 
 Every prompt the IVR speaks is registered as a clip (hash of language + text). Phone
 providers fetch clips by URL (/api/audio/<key>.mp3); results are cached in memory and on
@@ -11,6 +12,7 @@ is usually ready before Twilio asks for it.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import io
@@ -40,8 +42,20 @@ def sarvam_enabled() -> bool:
     return bool(os.environ.get("SARVAM_API_KEY"))
 
 
+EDGE_VOICES = {
+    "en": os.environ.get("EDGE_VOICE_EN", "en-IN-NeerjaNeural"),
+    "te": os.environ.get("EDGE_VOICE_TE", "te-IN-ShrutiNeural"),
+    "hi": os.environ.get("EDGE_VOICE_HI", "hi-IN-SwaraNeural"),
+}
+
+
+def server_voice_enabled() -> bool:
+    """Phone calls and the simulator use our own neural audio unless VOICE_MODE=builtin."""
+    return os.environ.get("VOICE_MODE", "neural") != "builtin"
+
+
 def provider_name() -> str:
-    return "Sarvam AI Bulbul" if sarvam_enabled() else "gTTS (fallback)"
+    return "Sarvam AI Bulbul" if sarvam_enabled() else "Microsoft neural (Neerja · Shruti · Swara)"
 
 
 def clip_key(lang: str, text: str) -> str:
@@ -98,7 +112,7 @@ def get_audio(key: str) -> Optional[bytes]:
                 return None
             data = synthesize(*found)
             # only persist high-quality audio, so adding a Sarvam key later replaces fallback clips
-            if _last_provider.get(key) == "sarvam":
+            if _last_provider.get(key) in ("sarvam", "edge"):
                 with open(path, "wb") as f:
                     f.write(data)
         _mem[key] = data
@@ -115,7 +129,13 @@ def synthesize(lang: str, text: str) -> bytes:
             _last_provider[key] = "sarvam"
             return data
         except Exception as e:
-            log.warning("Sarvam TTS failed (%s); falling back to gTTS", e)
+            log.warning("Sarvam TTS failed (%s); trying neural fallback", e)
+    try:
+        data = _edge(lang, text)
+        _last_provider[key] = "edge"
+        return data
+    except Exception as e:
+        log.warning("edge-tts failed (%s); falling back to gTTS", e)
     data = _gtts(lang, text)
     _last_provider[key] = "gtts"
     return data
@@ -144,6 +164,22 @@ def _sarvam(lang: str, text: str) -> bytes:
     if not audios:
         raise RuntimeError("no audio in response")
     return b"".join(base64.b64decode(a) for a in audios)
+
+
+def _edge(lang: str, text: str) -> bytes:
+    import edge_tts
+
+    async def run() -> bytes:
+        out = bytearray()
+        async for chunk in edge_tts.Communicate(text, EDGE_VOICES.get(lang, EDGE_VOICES["en"])).stream():
+            if chunk["type"] == "audio":
+                out.extend(chunk["data"])
+        return bytes(out)
+
+    data = asyncio.run(asyncio.wait_for(run(), timeout=20))
+    if len(data) < 1000:
+        raise RuntimeError("empty audio")
+    return data
 
 
 def _gtts(lang: str, text: str) -> bytes:

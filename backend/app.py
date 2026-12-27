@@ -40,7 +40,7 @@ def _prewarm() -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.init_db()
-    if tts.sarvam_enabled() and os.environ.get("TTS_PREFETCH", "1") != "0":
+    if tts.server_voice_enabled() and os.environ.get("TTS_PREFETCH", "1") != "0":
         threading.Thread(target=_prewarm, daemon=True).start()
     yield
 
@@ -311,7 +311,7 @@ def summary():
         "settings": db.get_settings(),
         "supervisor_configured": bool(engine.supervisor_phone),
         "voice_provider": tts.provider_name(),
-        "premium_voice": tts.sarvam_enabled(),
+        "premium_voice": tts.server_voice_enabled(),
         "call_me_enabled": call_me_enabled(),
     }
 

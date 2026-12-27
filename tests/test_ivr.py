@@ -6,6 +6,7 @@ from datetime import datetime
 os.environ["DATABASE_PATH"] = os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ["SUPERVISOR_PHONE"] = "+919000000001"
 os.environ["TTS_PREFETCH"] = "0"  # no network calls from tests
+os.environ["VOICE_MODE"] = "builtin"  # TwiML text assertions; voice tests switch to neural
 
 import pytest
 from fastapi.testclient import TestClient
@@ -374,14 +375,21 @@ def test_whatsapp_goes_to_order_registered_number_not_caller(client):
 
 # Voice (Sarvam) -----------------------------------------------------------------------
 from backend import tts
+import shutil
+
+
+def clear_audio_cache():
+    tts._mem.clear()
+    shutil.rmtree(tts._cache_dir(), ignore_errors=True)
 
 
 @pytest.fixture
 def fake_sarvam(monkeypatch):
     calls = []
     monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    monkeypatch.setenv("VOICE_MODE", "neural")
     monkeypatch.setattr(tts, "_sarvam", lambda lang, text: calls.append((lang, text)) or b"ID3-fake-mp3")
-    tts._mem.clear()
+    clear_audio_cache()
     return calls
 
 
@@ -394,8 +402,8 @@ def test_twilio_plays_sarvam_audio_with_absolute_urls(client, fake_sarvam):
     assert fake_sarvam[-1][0] == "te"  # Telugu sentence synthesised by Sarvam
 
 
-def test_twilio_falls_back_to_say_without_sarvam(client, monkeypatch):
-    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+def test_twilio_uses_builtin_say_when_configured(client, monkeypatch):
+    monkeypatch.setenv("VOICE_MODE", "builtin")
     r = client.post("/api/twilio/voice", data={"CallSid": "V2", "From": KNOWN})
     assert "<Play>" not in r.text and "<Say" in r.text
 
@@ -405,11 +413,26 @@ def test_audio_only_serves_registered_clips(client):
     assert client.get("/api/audio/not-a-key.mp3").status_code == 404
 
 
-def test_sarvam_failure_falls_back_to_gtts(monkeypatch):
+def test_voice_fallback_chain(monkeypatch):
+    boom = lambda l, t: (_ for _ in ()).throw(RuntimeError("down"))
     monkeypatch.setenv("SARVAM_API_KEY", "k")
-    monkeypatch.setattr(tts, "_sarvam", lambda l, t: (_ for _ in ()).throw(RuntimeError("quota")))
+    monkeypatch.setattr(tts, "_sarvam", boom)
+    monkeypatch.setattr(tts, "_edge", lambda l, t: b"neural")
+    assert tts.synthesize("hi", "नमस्ते") == b"neural"
+    monkeypatch.setattr(tts, "_edge", boom)
     monkeypatch.setattr(tts, "_gtts", lambda l, t: b"fallback")
     assert tts.synthesize("hi", "नमस्ते") == b"fallback"
+
+
+def test_neural_voice_is_default_without_sarvam(client, monkeypatch):
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    monkeypatch.delenv("VOICE_MODE", raising=False)  # the default mode
+    monkeypatch.setattr(tts, "_edge", lambda l, t: b"neural-" + l.encode())
+    clear_audio_cache()
+    r = client.post("/api/twilio/voice", data={"CallSid": "V3", "From": KNOWN})
+    plays = [p.text for p in ET.fromstring(r.text).iter("Play")]
+    assert len(plays) == 3
+    assert client.get(plays[1].replace("http://testserver", "")).content == b"neural-te"
 
 
 def test_sim_segments_carry_audio_keys(client):

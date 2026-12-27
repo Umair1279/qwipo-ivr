@@ -19,8 +19,8 @@ VOICES = {"en": "Polly.Aditi", "hi": "Polly.Aditi", "te": "Google.te-IN-Standard
 
 
 def _say(segments: list, base_url: str = "") -> str:
-    if tts.sarvam_enabled() and all(seg.get("audio_key") for seg in segments):
-        # natural Sarvam voice, synthesised and cached by our server, fetched by Twilio
+    if tts.server_voice_enabled() and all(seg.get("audio_key") for seg in segments):
+        # natural neural voice, synthesised and cached by our server, fetched by Twilio
         return "".join(f"<Play>{escape(base_url)}/api/audio/{seg['audio_key']}.mp3</Play>" for seg in segments)
     return "".join(
         f"<Say voice={quoteattr(VOICES.get(seg['lang'], 'Polly.Aditi'))} "
