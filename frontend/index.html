@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Qwipo Support Ops — Automated IVR Control Room (Prototype)</title>
+  <meta name="description" content="Prototype: phone IVR that answers Qwipo DigiDukaan retailer calls (order status, delivery and quantity disputes, supervisor transfer) with a live ops dashboard.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230f172a'/><text x='16' y='22' font-size='17' font-family='Arial' font-weight='700' fill='white' text-anchor='middle'>Q</text></svg>">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="logo">Q</div>
+      <div>
+        <h1>Qwipo Support Ops — Automated IVR Control Room</h1>
+        <p>Internal operations tool · retailers call a normal phone number, no app needed</p>
+      </div>
+      <span class="pill sample" title="All retailers, orders and phone numbers are made up">Prototype · Sample Data</span>
+      <span class="pill"><span class="live-dot"></span>Live · refresh 3s</span>
+    </div>
+    <div class="toggles">
+      <label class="switch" title="Callers go straight to the English main menu">
+        <input type="checkbox" id="tg-skip"> Skip language menu
+      </label>
+      <label class="switch" title="Pressing 0 books a callback ticket instead of ringing a supervisor">
+        <input type="checkbox" id="tg-busy"> Simulate after-hours / supervisor busy
+      </label>
+      <button class="btn primary" id="open-sim">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        Test call simulator
+      </button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="kpi"><div class="label">Total calls</div><div class="value" id="k-total">0</div><div class="sub" id="k-total-sub">No calls yet</div></div>
+    <div class="kpi accent"><div class="label">Handled without an agent <span title="Calls answered by the IVR (order status read out) or turned into a ticket automatically, out of all calls that reached an outcome. Abandoned calls are excluded.">ⓘ</span></div><div class="value" id="k-rate">0%</div><div class="sub" id="k-rate-sub">—</div></div>
+    <div class="kpi"><div class="label">Open dispute / callback tickets</div><div class="value" id="k-tickets">0</div><div class="sub">Auto-created from calls</div></div>
+    <div class="kpi"><div class="label">WhatsApp summaries queued</div><div class="value" id="k-wa">0</div><div class="sub">Order status sent after each lookup</div></div>
+  </section>
+
+  <section class="tour" id="tour">
+    <div><strong>Try it in 60 seconds.</strong> Each scenario opens the call simulator as that retailer. Watch the call and tickets appear below.</div>
+    <div class="steps">
+      <button class="step" data-persona="known"><b>1</b>Where is my order?</button>
+      <button class="step" data-persona="dispute"><b>2</b>Marked delivered, not received</button>
+      <button class="step" data-persona="qty"><b>3</b>Wrong quantity (Telugu)</button>
+      <button class="step" data-persona="unknown"><b>4</b>New caller, types order no.</button>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="calls">Live calls &amp; tickets <span class="count" id="c-calls">0</span></button>
+    <button class="tab" data-tab="orders">Sample orders DB <span class="count" id="c-orders">6</span></button>
+    <button class="tab" data-tab="telephony">Telephony setup &amp; webhook inspector</button>
+  </nav>
+
+  <!-- TAB 1 -->
+  <section id="tab-calls" class="tab-panel">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-h"><h2>Call log</h2><span class="hint">Click a row for the full transcript</span>
+          <div class="actions"><button class="btn sm" id="reset-demo" title="Clear calls and tickets, restore sample orders and settings">Reset demo</button></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Time (IST)</th><th>Caller</th><th>Source</th><th>Lang</th><th>Menu path</th><th>Outcome</th></tr></thead>
+            <tbody id="calls-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Escalation &amp; callback tickets</h2><span class="hint" id="tickets-hint"></span></div>
+        <div id="tickets-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2 -->
+  <section id="tab-orders" class="tab-panel hidden">
+    <div class="card">
+      <div class="card-h"><h2>Sample orders</h2><span class="hint">Edit an order, then call again: the IVR reads the new status straight away.</span>
+        <div class="actions">
+          <button class="btn sm" id="reset-orders">Reset sample data</button>
+          <button class="btn sm dark" id="add-order">+ Add sample order</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Order</th><th>Retailer</th><th>Phone</th><th>Hub</th><th>Status</th><th>ETA / delivered</th><th>Distributor</th><th>Items</th><th>Amount</th><th>Test scenario</th><th></th></tr></thead>
+          <tbody id="orders-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3 -->
+  <section id="tab-telephony" class="tab-panel hidden">
+    <div class="tel-grid">
+      <div class="card">
+        <div class="card-h"><h2>Webhook URLs</h2><span class="hint">Paste these into the telephony provider</span></div>
+        <div class="card-b">
+          <h4 class="small muted" style="margin:0 0 4px">EXOTEL · App Bazaar flow (primary path for India)</h4>
+          <div id="exotel-urls"></div>
+          <h4 class="small muted" style="margin:16px 0 4px">TWILIO · Voice webhooks (drop-in second provider)</h4>
+          <div id="twilio-urls"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Exotel call flow</h2><span class="hint">Built from Exotel's standard applets</span></div>
+        <div class="card-b flow">
+          <div class="node"><b>Call start</b> on the ExoPhone</div>
+          <div class="arrow">↓</div>
+          <div class="node"><b>Gather</b> · dynamic URL <code>/api/exotel/gather</code> returns this step's prompt as JSON</div>
+          <div class="arrow">↓ caller presses keys (Exotel sends <code>digits="1"</code>, quotes stripped)</div>
+          <div class="node"><b>Passthru</b> <code>/api/exotel/passthru</code> moves the IVR on</div>
+          <div class="branch">
+            <div class="node"><span class="badge b-green">200</span> back to Gather (next prompt)</div>
+            <div class="node"><span class="badge b-amber">302</span> Greeting <code>/api/exotel/greeting</code> (final message) → Passthru <code>/api/exotel/route</code>: <b>302</b> Connect supervisor · <b>200</b> Hangup</div>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="grid-column: 1 / -1">
+        <div class="card-h"><h2>Webhook inspector</h2><span class="hint">Exactly what each provider sent and got back, newest first</span>
+          <div class="actions"><div class="seg" id="insp-seg"><button data-p="simulator" class="active">Simulator</button><button data-p="exotel">Exotel</button><button data-p="twilio">Twilio</button></div></div>
+        </div>
+        <div class="card-b" id="inspector"></div>
+      </div>
+      <div class="card" style="grid-column: 1 / -1">
+        <div class="card-h"><h2>Moving this to production</h2></div>
+        <div class="card-b">
+          <ul class="prod">
+            <li><b>Orders:</b> <code>backend/order_service.py</code> is the only place that reads orders. Swap its SQLite queries for calls to Qwipo's order API (Node.js / Spring Boot) keeping the same function signatures; the IVR flow, adapters and dashboard stay as they are.</li>
+            <li><b>Telephony:</b> the IVR engine never formats provider responses. Exotel and Twilio are thin adapters over the same flow, so any provider already in use (Exotel, Knowlarity, Ozonetel, MyOperator…) is one more adapter file.</li>
+            <li><b>WhatsApp:</b> summaries are queued and shown in each call's detail. Connecting a WhatsApp Business API provider means sending that text instead of storing it.</li>
+            <li><b>Tickets:</b> tickets are a table today; they can be pushed to whatever helpdesk or sheet the ops team already uses, or to Kafka as an event.</li>
+            <li><b>Voice in Telugu and Hindi:</b> for live calls, pre-recorded or neural TTS audio per prompt gives the best quality; the prompts already exist in all three languages in <code>backend/localization.py</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Independent prototype built by Umair Hasan for Qwipo as a proof of work. Not an official Qwipo product. All retailers, orders, hubs and phone numbers are sample data.
+</footer>
+
+<!-- Simulator drawer -->
+<div class="drawer-bg" id="drawer-bg"></div>
+<aside class="drawer" id="drawer" aria-label="Test call simulator">
+  <div class="drawer-h">
+    <h3>Test call simulator</h3>
+    <span class="pill">Browser softphone</span>
+    <button class="btn ghost sm" id="close-sim" style="margin-left:auto" aria-label="Close">✕</button>
+  </div>
+  <div class="drawer-b">
+    <div class="persona">
+      <select id="persona"></select>
+      <input id="custom-phone" class="hidden" placeholder="Caller number, e.g. +91 98480 44444">
+      <div class="small muted" id="persona-hint"></div>
+    </div>
+    <div class="callbar">
+      <span id="call-status">Ready</span>
+      <span class="speaking hidden" id="speaking"><i></i><i></i><i></i><i></i></span>
+      <span class="badge b-gray hidden" id="call-state"></span>
+      <span style="margin-left:auto" class="timer" id="timer">00:00</span>
+    </div>
+    <div class="transcript" id="transcript">
+      <div class="bubble sys">Pick a caller and press <b>Call</b>. You'll hear the IVR and can answer with the keypad (or your keyboard).</div>
+    </div>
+    <div class="pad-wrap">
+      <div class="expect" id="expect"></div>
+      <div class="keypad" id="keypad"></div>
+      <div class="call-actions">
+        <button class="icon-btn" id="mute" title="Mute IVR voice">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        </button>
+        <button class="call-btn" id="call-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>Call</span>
+        </button>
+        <button class="icon-btn" id="replay" title="Replay last prompt">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+        </button>
+      </div>
+    </div>
+    <details class="payload">
+      <summary>What the phone providers would receive for this step</summary>
+      <div class="small muted" style="margin-top:8px">Twilio TwiML</div>
+      <pre class="code" id="pv-twilio">—</pre>
+      <div class="small muted" style="margin-top:8px">Exotel (Gather JSON · Passthru status)</div>
+      <pre class="code" id="pv-exotel">—</pre>
+    </details>
+  </div>
+</aside>
+
+<div id="modal-root"></div>
+<script src="/app.js"></script>
+</body>
+</html>
