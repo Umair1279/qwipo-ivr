@@ -8,7 +8,7 @@ The visitor types their Indian mobile number on the dashboard and the IVR **call
 1. Create a Twilio account. **Free trial (no card):** calls only go to numbers you've verified in the console (Phone Numbers → Verified Caller IDs), and a short "trial account" notice plays first: fine for demoing on your own phone during a screen share. **Paid (minimum top-up):** any Indian mobile can be called, so the founder can try it alone.
 2. Buy a number with Voice (a US number is fine for outbound).
 3. **Voice → Settings → Geo permissions:** enable **India**. Without this Twilio refuses calls to +91 numbers.
-4. On Railway, set the service variables `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` (Console → Account info) and `TWILIO_FROM_NUMBER` (the number you bought, e.g. `+1415…`).
+4. On Render (service → Environment), set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` (Console → Account info) and `TWILIO_FROM_NUMBER` (the number you bought, e.g. `+1415…`).
 5. Redeploy. A green **"Hear it on a real phone"** bar appears on the dashboard.
 
 Safety: only Indian mobile numbers (+91 6–9xxxxxxxxx), at most 3 calls per number per hour and 40 a day per deployment, so a shared link can't run up the bill.
