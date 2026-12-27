@@ -25,42 +25,42 @@ T = {
         "hi": "माफ़ कीजिए, यह सही विकल्प नहीं है।",
     },
     "menu_known": {
-        "en": "Welcome back, {name}! To track your latest order, number {order}, press 1. To report a problem with a "
-              "delivery, press 2. To check a different order, press 3. Or, to speak with our team, press 0.",
-        "te": "{name}, మళ్ళీ స్వాగతం! మీ తాజా ఆర్డర్, నంబర్ {order}, ట్రాక్ చేయడానికి 1 నొక్కండి. డెలివరీ సమస్య "
-              "గురించి చెప్పడానికి 2 నొక్కండి. వేరే ఆర్డర్ చూడటానికి 3 నొక్కండి. లేదా, మా టీమ్‌తో మాట్లాడటానికి 0 "
+        "en": "Welcome back, {name}! Press 1 to track your latest order {order}. Press 2 to report a delivery problem. "
+              "Press 3 to check a different order, or press 0 to talk to our team.",
+        "te": "{name}, మళ్ళీ స్వాగతం! మీ తాజా ఆర్డర్ నంబర్ {order} ట్రాక్ చేయడానికి 1 నొక్కండి. డెలివరీ సమస్య "
+              "గురించి చెప్పడానికి 2 నొక్కండి. వేరే ఆర్డర్ చూడటానికి 3 నొక్కండి. లేదా మా టీమ్‌తో మాట్లాడటానికి 0 "
               "నొక్కండి.",
-        "hi": "{name}, आपका फिर से स्वागत है! अपने लेटेस्ट ऑर्डर, नंबर {order}, को ट्रैक करने के लिए 1 दबाइए। "
-              "डिलीवरी से जुड़ी किसी समस्या के लिए 2 दबाइए। कोई दूसरा ऑर्डर देखने के लिए 3 दबाइए। या फिर, हमारी "
+        "hi": "{name}, आपका फिर से स्वागत है! अपने लेटेस्ट ऑर्डर नंबर {order} को ट्रैक करने के लिए 1 दबाइए। "
+              "डिलीवरी से जुड़ी किसी समस्या के लिए 2 दबाइए। कोई दूसरा ऑर्डर देखने के लिए 3 दबाइए। या फिर हमारी "
               "टीम से बात करने के लिए 0 दबाइए।",
     },
     "menu_unknown": {
-        "en": "To track an order with your four-digit order number, press 1. To report a problem with a delivery, "
-              "press 2. For distributor or wholesaler support, press 3. Or, to speak with our team, press 0.",
+        "en": "Press 1 to track an order with your four-digit order number. Press 2 to report a delivery problem. "
+              "Press 3 for distributor or wholesaler support, or press 0 to talk to our team.",
         "te": "మీ నాలుగు అంకెల ఆర్డర్ నంబర్‌తో ఆర్డర్ ట్రాక్ చేయడానికి 1 నొక్కండి. డెలివరీ సమస్య గురించి "
-              "చెప్పడానికి 2 నొక్కండి. డిస్ట్రిబ్యూటర్ లేదా హోల్‌సేలర్ సపోర్ట్ కోసం 3 నొక్కండి. లేదా, మా టీమ్‌తో "
+              "చెప్పడానికి 2 నొక్కండి. డిస్ట్రిబ్యూటర్ లేదా హోల్‌సేలర్ సపోర్ట్ కోసం 3 నొక్కండి. లేదా మా టీమ్‌తో "
               "మాట్లాడటానికి 0 నొక్కండి.",
         "hi": "अपने चार अंकों के ऑर्डर नंबर से ऑर्डर ट्रैक करने के लिए 1 दबाइए। डिलीवरी से जुड़ी किसी समस्या के लिए "
-              "2 दबाइए। डिस्ट्रीब्यूटर या होलसेलर सपोर्ट के लिए 3 दबाइए। या फिर, हमारी टीम से बात करने के लिए 0 "
+              "2 दबाइए। डिस्ट्रीब्यूटर या होलसेलर सपोर्ट के लिए 3 दबाइए। या फिर हमारी टीम से बात करने के लिए 0 "
               "दबाइए।",
     },
     "ask_order": {
-        "en": "Sure. Please type your four-digit order number, and then press the hash key.",
-        "te": "సరే. దయచేసి మీ నాలుగు అంకెల ఆర్డర్ నంబర్ ఎంటర్ చేసి, తర్వాత హ్యాష్ కీ నొక్కండి.",
-        "hi": "ज़रूर। कृपया अपना चार अंकों का ऑर्डर नंबर डालिए, और फिर हैश की दबाइए।",
+        "en": "Sure. Please type your four-digit order number and then press the hash key.",
+        "te": "సరే. దయచేసి మీ నాలుగు అంకెల ఆర్డర్ నంబర్ ఎంటర్ చేసి తర్వాత హ్యాష్ కీ నొక్కండి.",
+        "hi": "ज़रूर। कृपया अपना चार अंकों का ऑर्डर नंबर डालिए और फिर हैश की दबाइए।",
     },
     "not_found": {
-        "en": "Sorry, I couldn't find an order with the number {digits}. To try again, press 1. Or, to speak with "
-              "our team, press 0.",
+        "en": "Sorry, I couldn't find an order with the number {digits}. Press 1 to try again, or press 0 to talk to "
+              "our team.",
         "te": "క్షమించండి, {digits} నంబర్‌తో ఏ ఆర్డర్ దొరకలేదు. మళ్ళీ ప్రయత్నించడానికి 1 నొక్కండి. లేదా, మా "
               "టీమ్‌తో మాట్లాడటానికి 0 నొక్కండి.",
-        "hi": "माफ़ कीजिए, नंबर {digits} से कोई ऑर्डर नहीं मिला। फिर से कोशिश करने के लिए 1 दबाइए। या, हमारी टीम "
+        "hi": "माफ़ कीजिए, नंबर {digits} से कोई ऑर्डर नहीं मिला। फिर से कोशिश करने के लिए 1 दबाइए। या हमारी टीम "
               "से बात करने के लिए 0 दबाइए।",
     },
     "readback": {
-        "en": "Your order, number {order}, for {name}, is {status}. It's being handled by our {hub} hub.",
-        "te": "{name} గారి ఆర్డర్, నంబర్ {order}, {status}. దీన్ని మా {hub} హబ్ చూసుకుంటోంది.",
-        "hi": "{name} का ऑर्डर, नंबर {order}, {status}। इसे हमारा {hub} हब देख रहा है।",
+        "en": "Order {order} for {name} is {status}. Our {hub} hub is handling it.",
+        "te": "{name} గారి ఆర్డర్ నంబర్ {order} {status}. దీన్ని మా {hub} హబ్ చూసుకుంటోంది.",
+        "hi": "{name} का ऑर्डर नंबर {order} {status}। इसे हमारा {hub} हब देख रहा है।",
     },
     "eta_expected": {
         "en": "It should reach you {eta}.",
@@ -83,39 +83,39 @@ T = {
         "hi": "ये जानकारी हम आपके रजिस्टर्ड नंबर पर व्हाट्सऐप पर भी भेज देंगे।",
     },
     "readback_options": {
-        "en": "To hear this again, press 1. To report a problem with this order, press 2. Or, to speak with our "
-              "team, press 0.",
-        "te": "మళ్ళీ వినడానికి 1 నొక్కండి. ఈ ఆర్డర్‌లో సమస్య గురించి చెప్పడానికి 2 నొక్కండి. లేదా, మా టీమ్‌తో "
+        "en": "Press 1 to hear this again. Press 2 to report a problem with this order, or press 0 to talk to our "
+              "team.",
+        "te": "మళ్ళీ వినడానికి 1 నొక్కండి. ఈ ఆర్డర్‌లో సమస్య గురించి చెప్పడానికి 2 నొక్కండి. లేదా మా టీమ్‌తో "
               "మాట్లాడటానికి 0 నొక్కండి.",
-        "hi": "इसे दोबारा सुनने के लिए 1 दबाइए। इस ऑर्डर से जुड़ी समस्या बताने के लिए 2 दबाइए। या, हमारी टीम से "
+        "hi": "इसे दोबारा सुनने के लिए 1 दबाइए। इस ऑर्डर से जुड़ी समस्या बताने के लिए 2 दबाइए। या हमारी टीम से "
               "बात करने के लिए 0 दबाइए।",
     },
     "dispute_menu": {
-        "en": "I'm sorry about that. If your order was marked as delivered, but you didn't receive it, press 1. If "
-              "the quantity you received doesn't match the app, press 2. Or, to speak with our team, press 0.",
-        "te": "అందుకు చింతిస్తున్నాం. మీ ఆర్డర్ డెలివర్ అయినట్లు చూపిస్తున్నా మీకు అందకపోతే, 1 నొక్కండి. మీకు "
-              "వచ్చిన క్వాంటిటీ యాప్‌లో ఉన్నదానితో సరిపోలకపోతే, 2 నొక్కండి. లేదా, మా టీమ్‌తో మాట్లాడటానికి 0 "
+        "en": "I'm sorry about that. Press 1 if your order shows as delivered but you didn't receive it. Press 2 if "
+              "the quantity you received doesn't match the app, or press 0 to talk to our team.",
+        "te": "అందుకు చింతిస్తున్నాం. మీ ఆర్డర్ డెలివర్ అయినట్లు చూపిస్తున్నా మీకు అందకపోతే 1 నొక్కండి. మీకు "
+              "వచ్చిన క్వాంటిటీ యాప్‌లో ఉన్నదానితో సరిపోలకపోతే 2 నొక్కండి. లేదా మా టీమ్‌తో మాట్లాడటానికి 0 "
               "నొక్కండి.",
-        "hi": "हमें इसका खेद है। अगर आपका ऑर्डर डिलीवर्ड दिखा रहा है, लेकिन आपको नहीं मिला, तो 1 दबाइए। अगर मिली "
-              "हुई क्वांटिटी ऐप से मेल नहीं खाती, तो 2 दबाइए। या, हमारी टीम से बात करने के लिए 0 दबाइए।",
+        "hi": "हमें इसका खेद है। अगर आपका ऑर्डर डिलीवर्ड दिखा रहा है लेकिन आपको नहीं मिला, तो 1 दबाइए। अगर मिली "
+              "हुई क्वांटिटी ऐप से मेल नहीं खाती, तो 2 दबाइए। या हमारी टीम से बात करने के लिए 0 दबाइए।",
     },
     "ticket_created": {
         "en": "I've registered your complaint as a priority ticket. Your ticket number is {ticket}. Our operations "
-              "team has been alerted, and will get back to you soon. If you'd still like to speak with someone, "
-              "press 0. Otherwise, you can hang up. Thank you!",
-        "te": "మీ ఫిర్యాదు ప్రయారిటీ టికెట్‌గా నమోదైంది. మీ టికెట్ నంబర్, {ticket}. మా ఆపరేషన్స్ టీమ్‌కు సమాచారం "
-              "అందింది, వాళ్ళు త్వరలో మిమ్మల్ని సంప్రదిస్తారు. ఇప్పుడే ఎవరితోనైనా మాట్లాడాలంటే 0 నొక్కండి. లేదంటే "
+              "team has been alerted and will get back to you soon. Press 0 if you'd still like to talk to someone, "
+              "or you can hang up now. Thank you!",
+        "te": "మీ ఫిర్యాదు ప్రయారిటీ టికెట్‌గా నమోదైంది. మీ టికెట్ నంబర్ {ticket}. మా ఆపరేషన్స్ టీమ్‌కు సమాచారం "
+              "అందింది. వాళ్ళు త్వరలో మిమ్మల్ని సంప్రదిస్తారు. ఇప్పుడే ఎవరితోనైనా మాట్లాడాలంటే 0 నొక్కండి. లేదంటే "
               "కాల్ కట్ చేయవచ్చు. ధన్యవాదాలు!",
-        "hi": "आपकी शिकायत प्रायोरिटी टिकट के रूप में दर्ज हो गई है। आपका टिकट नंबर है, {ticket}। हमारी ऑपरेशंस "
-              "टीम को सूचना दे दी गई है, और वे जल्द ही आपसे संपर्क करेंगे। अगर आप अभी किसी से बात करना चाहते हैं, "
+        "hi": "आपकी शिकायत प्रायोरिटी टिकट के रूप में दर्ज हो गई है। आपका टिकट नंबर {ticket} है। हमारी ऑपरेशंस "
+              "टीम को सूचना दे दी गई है और वे जल्द ही आपसे संपर्क करेंगे। अगर आप अभी किसी से बात करना चाहते हैं, "
               "तो 0 दबाइए। नहीं तो आप कॉल काट सकते हैं। धन्यवाद!",
     },
     "partner_support": {
-        "en": "Thank you. I've passed your request to our vendor team, ticket number {ticket}, and they'll call you "
-              "back. To speak with someone right now, press 0. Otherwise, you can hang up.",
-        "te": "ధన్యవాదాలు. మీ రిక్వెస్ట్‌ను మా వెండర్ టీమ్‌కు పంపాం, టికెట్ నంబర్ {ticket}. వాళ్ళు మీకు తిరిగి "
+        "en": "Thank you. I've passed your request to our vendor team and they'll call you back. Your ticket number "
+              "is {ticket}. Press 0 to talk to someone right now, or you can hang up.",
+        "te": "ధన్యవాదాలు. మీ రిక్వెస్ట్‌ను మా వెండర్ టీమ్‌కు పంపాం. టికెట్ నంబర్ {ticket}. వాళ్ళు మీకు తిరిగి "
               "కాల్ చేస్తారు. ఇప్పుడే మాట్లాడాలంటే 0 నొక్కండి. లేదంటే కాల్ కట్ చేయవచ్చు.",
-        "hi": "धन्यवाद। आपकी रिक्वेस्ट हमारी वेंडर टीम को भेज दी गई है, टिकट नंबर {ticket}। वे आपको कॉल बैक करेंगे। "
+        "hi": "धन्यवाद। आपकी रिक्वेस्ट हमारी वेंडर टीम को भेज दी गई है। टिकट नंबर {ticket} है। वे आपको कॉल बैक करेंगे। "
               "अभी किसी से बात करने के लिए 0 दबाइए। नहीं तो आप कॉल काट सकते हैं।",
     },
     "transfer_after_retries": {
@@ -124,29 +124,29 @@ T = {
         "hi": "आपको हमारी टीम से जोड़ा जा रहा है।",
     },
     "dial": {
-        "en": "Please stay on the line, while I connect you to a Qwipo support supervisor.",
+        "en": "Please stay on the line while I connect you to a Qwipo support supervisor.",
         "te": "దయచేసి లైన్‌లో ఉండండి, మిమ్మల్ని క్విపో సపోర్ట్ సూపర్‌వైజర్‌కు కనెక్ట్ చేస్తున్నాం.",
         "hi": "कृपया लाइन पर बने रहिए, आपको क्विपो सपोर्ट सुपरवाइज़र से जोड़ा जा रहा है।",
     },
     "callback": {
-        "en": "All our supervisors are busy or offline right now, but don't worry. I've booked a priority callback "
-              "for you, ticket number {ticket}. Someone from our team will call you back between {start} and "
+        "en": "All our supervisors are busy right now, but don't worry. I've booked a priority callback for you. "
+              "Your ticket number is {ticket}. Someone from our team will call you back between {start} and "
               "{end}. Thank you for calling Qwipo!",
         "te": "ప్రస్తుతం మా సూపర్‌వైజర్లు అందరూ బిజీగా ఉన్నారు లేదా అందుబాటులో లేరు, కానీ మీరు చింతించకండి. మీ "
-              "కోసం ప్రయారిటీ కాల్ బ్యాక్ బుక్ చేశాం, టికెట్ నంబర్ {ticket}. మా టీమ్ {start} నుండి {end} మధ్య మీకు "
+              "కోసం ప్రయారిటీ కాల్ బ్యాక్ బుక్ చేశాం. టికెట్ నంబర్ {ticket}. మా టీమ్ {start} నుండి {end} మధ్య మీకు "
               "కాల్ చేస్తుంది. క్విపోకు కాల్ చేసినందుకు ధన్యవాదాలు!",
         "hi": "इस समय हमारे सभी सुपरवाइज़र व्यस्त हैं या ऑफ़लाइन हैं, लेकिन आप चिंता मत कीजिए। आपके लिए प्रायोरिटी "
-              "कॉल बैक बुक कर दिया गया है, टिकट नंबर {ticket}। हमारी टीम {start} से {end} के बीच आपको कॉल करेगी। "
+              "कॉल बैक बुक कर दिया गया है। टिकट नंबर {ticket} है। हमारी टीम {start} से {end} के बीच आपको कॉल करेगी। "
               "क्विपो को कॉल करने के लिए धन्यवाद!",
     },
 }
 
 LANGUAGE_MENU_SEGMENTS = [
-    ("en", "Namaste, and thank you for calling Qwipo DigiDukaan. For English, press 1."),
-    ("te", "తెలుగు కోసం, 2 నొక్కండి."),
-    ("hi", "हिंदी के लिए, 3 दबाइए।"),
+    ("en", "Namaste and thank you for calling Qwipo DigiDukaan. For English, press 1."),
+    ("te", "తెలుగు కోసం 2 నొక్కండి."),
+    ("hi", "हिंदी के लिए 3 दबाइए।"),
 ]
-LANGUAGE_MENU_ENGLISH = ("Namaste, and thank you for calling Qwipo DigiDukaan. For English, press 1. "
+LANGUAGE_MENU_ENGLISH = ("Namaste and thank you for calling Qwipo DigiDukaan. For English, press 1. "
                          "For Telugu, press 2. For Hindi, press 3.")
 
 STATUS_TEXT = {

@@ -519,13 +519,12 @@ def test_hindi_callback_uses_spoken_hours():
 
 
 
-def test_split_for_speech_keeps_text_and_merges_short_sentences():
-    text = "Sure. Please type your four-digit order number, and then press the hash key. Thanks!"
-    parts = tts.split_for_speech(text)
-    assert " ".join(parts) == text
-    assert parts[0].startswith("Sure. Please type")  # "Sure." is not a clip on its own
-    te = "మళ్ళీ వినడానికి 1 నొక్కండి. ఈ ఆర్డర్‌లో సమస్య గురించి చెప్పడానికి 2 నొక్కండి. లేదా, మా టీమ్‌తో మాట్లాడటానికి 0 నొక్కండి."
-    assert " ".join(tts.split_for_speech(te)) == te and len(tts.split_for_speech(te)) >= 2
+def test_split_for_speech_keeps_a_prompt_as_one_clip():
+    text = "Sure. Please type your four-digit order number and then press the hash key. Thanks!"
+    assert tts.split_for_speech(text) == [text]  # one clip: no silence or full-stop tone between sentences
+    long = " ".join(f"Sentence number {i} is here." for i in range(60))
+    parts = tts.split_for_speech(long, max_len=200)
+    assert " ".join(parts) == long and all(len(p) <= 200 for p in parts) and len(parts) > 1
 
 
 

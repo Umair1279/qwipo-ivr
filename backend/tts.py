@@ -64,23 +64,28 @@ _SENTENCE_END = re.compile(r"(?<=[.!?।])\s+")
 _sarvam_slots = threading.BoundedSemaphore(int(os.environ.get("SARVAM_CONCURRENCY", "3")))
 
 
-def split_for_speech(text: str, min_len: int = 40) -> list[str]:
-    """Split a prompt into sentence clips, merging very short sentences into the next one."""
+def split_for_speech(text: str, max_len: int = 600) -> list[str]:
+    """Keep a whole prompt as one clip so the voice flows from sentence to sentence.
+
+    Separate clips each start and end in silence with a falling "full stop" tone, which sounds choppy.
+    Only very long text is split, at sentence ends, into pieces of at most max_len characters.
+    """
+    text = (text or "").strip()
+    if len(text) <= max_len:
+        return [text] if text else [""]
     out: list[str] = []
     buf = ""
-    for sentence in (x.strip() for x in _SENTENCE_END.split(text or "")):
+    for sentence in (x.strip() for x in _SENTENCE_END.split(text)):
         if not sentence:
             continue
-        buf = f"{buf} {sentence}".strip()
-        if len(buf) >= min_len:
+        if buf and len(buf) + 1 + len(sentence) > max_len:
             out.append(buf)
-            buf = ""
-    if buf:
-        if out and len(buf) < min_len // 2:
-            out[-1] = f"{out[-1]} {buf}"
+            buf = sentence
         else:
-            out.append(buf)
-    return out or [text]
+            buf = f"{buf} {sentence}".strip()
+    if buf:
+        out.append(buf)
+    return out
 
 
 # How words are written for the voice, when the on-screen spelling would be mispronounced.

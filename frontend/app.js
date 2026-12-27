@@ -385,6 +385,8 @@
       this.token++;
       if ("speechSynthesis" in window) speechSynthesis.cancel();
       if (this.audio) { this.audio.pause(); this.audio = null; }
+      (this.sources || []).forEach((x) => { try { x.onended = null; x.stop(); } catch { /* already stopped */ } });
+      this.sources = [];
       speaking(false);
     },
     sayBrowser(text, voice, my) {
@@ -406,10 +408,52 @@
         a.play().catch(reject);
       });
     },
+    // Plays all server clips of a turn back to back through Web Audio, trimming each clip's leading and
+    // trailing silence so there is no dead air between them (the <audio> element adds 0.5-1 s per clip).
+    ctx: null,
+    async playClips(keys, my) {
+      if (!keys.length) throw new Error("no clips");
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) throw new Error("no web audio");
+      this.ctx = this.ctx || new AC();
+      if (this.ctx.state === "suspended") await this.ctx.resume();
+      const ctx = this.ctx;
+      const buffers = await Promise.all(keys.map(async (k) => {
+        const r = await fetch(`/api/audio/${k}.mp3`);
+        if (!r.ok) throw new Error("clip " + r.status);
+        return ctx.decodeAudioData(await r.arrayBuffer());
+      }));
+      if (my !== this.token) return;
+      let t = ctx.currentTime + 0.05;
+      let last = null;
+      this.sources = [];
+      buffers.forEach((b, i) => {
+        const d = b.getChannelData(0), sr = b.sampleRate, thr = 0.015;
+        let s0 = 0, s1 = d.length - 1;
+        while (s0 < d.length && Math.abs(d[s0]) < thr) s0++;
+        while (s1 > s0 && Math.abs(d[s1]) < thr) s1--;
+        const start = Math.max(0, s0 / sr - 0.04), end = Math.min(b.duration, s1 / sr + 0.12);
+        const src = ctx.createBufferSource();
+        src.buffer = b; src.connect(ctx.destination);
+        src.start(t, start, end - start);
+        this.sources.push(src);
+        t += (end - start) + (i < buffers.length - 1 ? 0.28 : 0);
+        last = src;
+      });
+      await new Promise((resolve) => { last.onended = resolve; });
+    },
     async speak(segments) {
       const my = ++this.token;
       if (this.muted) return;
       speaking(true);
+      if (ui.premiumVoice && segments.every((x) => (x.clips || []).length)) {
+        try {
+          await this.playClips(segments.flatMap((x) => x.clips), my);
+          if (my === this.token) speaking(false);
+          return;
+        } catch { /* fall back to playing clip by clip below */ }
+        if (my !== this.token) return;
+      }
       for (const seg of segments) {
         if (my !== this.token) return;
         const voice = this.pick(seg.lang);
