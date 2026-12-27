@@ -83,8 +83,22 @@ def split_for_speech(text: str, min_len: int = 40) -> list[str]:
     return out or [text]
 
 
+# How words are written for the voice, when the on-screen spelling would be mispronounced.
+# The transcript keeps the real spelling; only the text sent to the voice changes.
+PRONUNCIATIONS = [
+    (re.compile(r"\bQwipo\b", re.I), "Qwippo"),  # say "qui-po", not "quai-po"
+]
+
+
+def speech_text(text: str) -> str:
+    for pattern, spoken in PRONUNCIATIONS:
+        text = pattern.sub(spoken, text)
+    return text
+
+
 def clip_key(lang: str, text: str) -> str:
-    return hashlib.sha256(f"{lang}|{text}".encode()).hexdigest()[:24]
+    """Key of the audio for this sentence; based on the spoken form, so a pronunciation fix makes new audio."""
+    return hashlib.sha256(f"{lang}|{speech_text(text)}".encode()).hexdigest()[:24]
 
 
 BUNDLED_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "voice_cache")
@@ -128,7 +142,7 @@ def register(lang: str, text: str, prefetch: bool = True) -> str:
     key = clip_key(lang, text)
     with db.get_conn() as conn:
         conn.execute("INSERT OR IGNORE INTO tts_clips (key, lang, text, created_at) VALUES (?,?,?,?)",
-                     (key, lang, text, db.now_iso()))
+                     (key, lang, speech_text(text), db.now_iso()))
     if prefetch and key not in _mem:
         threading.Thread(target=_safe_get, args=(key,), daemon=True).start()
     return key

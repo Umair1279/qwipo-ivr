@@ -120,8 +120,9 @@ async def exotel_passthru(request: Request):
     sid = p.get("CallSid") or f"EXO-{uuid.uuid4().hex[:10]}"
     resp = engine.handle_input(sid, exotel.clean_digits(p.get("digits")), _caller(p), "exotel")
     status = exotel.passthru_status(resp)
-    _log("exotel", request, p, status, "text/plain", resp.spoken_text)
-    return PlainTextResponse(resp.spoken_text, status_code=status)
+    spoken = tts.speech_text(resp.spoken_text)
+    _log("exotel", request, p, status, "text/plain", spoken)
+    return PlainTextResponse(spoken, status_code=status)
 
 
 @app.api_route("/api/exotel/greeting", methods=["GET", "POST", "HEAD"])
@@ -132,8 +133,9 @@ async def exotel_greeting(request: Request):
     p = await _params(request)
     sid = p.get("CallSid") or f"EXO-{uuid.uuid4().hex[:10]}"
     resp = engine.current_response(sid) or engine.start_call(sid, _caller(p), "exotel")
-    _log("exotel", request, p, 200, "text/plain", resp.spoken_text)
-    return PlainTextResponse(resp.spoken_text)
+    spoken = tts.speech_text(resp.spoken_text)
+    _log("exotel", request, p, 200, "text/plain", spoken)
+    return PlainTextResponse(spoken)
 
 
 @app.api_route("/api/exotel/route", methods=["GET", "POST", "HEAD"])

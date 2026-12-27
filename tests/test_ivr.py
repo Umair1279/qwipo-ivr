@@ -228,7 +228,7 @@ def test_exotel_head_requests(client):
 def test_exotel_greeting_is_text_plain(client):
     r = client.get("/api/exotel/greeting", params={"CallSid": "E1", "CallFrom": "09848011111"})
     assert r.headers["content-type"].startswith("text/plain")
-    assert "Qwipo DigiDukaan" in r.text
+    assert "Qwippo DigiDukaan" in r.text  # spelled for the voice, so it's said "qui-po"
 
 
 def test_exotel_gather_returns_applet_json(client):
@@ -389,6 +389,7 @@ def fake_sarvam(monkeypatch):
     monkeypatch.setenv("SARVAM_API_KEY", "test-key")
     monkeypatch.setenv("VOICE_MODE", "neural")
     monkeypatch.setattr(tts, "_sarvam", lambda lang, text: calls.append((lang, text)) or b"ID3-fake-mp3")
+    monkeypatch.setattr(tts, "BUNDLED_DIR", "/nonexistent")  # force synthesis, not the shipped audio
     clear_audio_cache()
     return calls
 
@@ -558,3 +559,22 @@ def test_bundled_audio_is_served_without_synthesis(client, monkeypatch, tmp_path
     folder.mkdir()
     (folder / f"{key}.mp3").write_bytes(b"from-bundle")
     assert client.get(f"/api/audio/{key}.mp3").content == b"from-bundle"
+
+
+
+def test_brand_is_pronounced_qui_po_but_displayed_as_qwipo(client, monkeypatch):
+    spoken = []
+    monkeypatch.setenv("SARVAM_API_KEY", "k")
+    monkeypatch.setenv("VOICE_MODE", "neural")
+    monkeypatch.setattr(tts, "_sarvam", lambda l, t: spoken.append(t) or b"x")
+    monkeypatch.setattr(tts, "BUNDLED_DIR", "/nonexistent")
+    clear_audio_cache()
+    r = client.post("/api/sim/start", json={"caller_phone": KNOWN}).json()
+    assert "Qwipo DigiDukaan" in r["spoken_text"] and "Qwippo" not in r["spoken_text"]  # transcript spelling
+    client.get(f"/api/audio/{r['segments'][0]['clips'][0]}.mp3")
+    assert "Qwippo DigiDukaan" in spoken[0] and "Qwipo " not in spoken[0]               # voice spelling
+    monkeypatch.setenv("VOICE_MODE", "builtin")
+    xml = client.post("/api/twilio/voice", data={"CallSid": "P1", "From": KNOWN}).text
+    assert "Qwippo" in xml and "Qwipo " not in xml
+    g = client.get("/api/exotel/greeting", params={"CallSid": "P2", "CallFrom": KNOWN}).text
+    assert "Qwippo" in g

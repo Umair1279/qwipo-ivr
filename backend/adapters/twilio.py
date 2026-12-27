@@ -25,7 +25,7 @@ def _say(segments: list, base_url: str = "") -> str:
                        for seg in segments for key in seg["clips"])
     return "".join(
         f"<Say voice={quoteattr(VOICES.get(seg['lang'], 'Polly.Aditi'))} "
-        f"language={quoteattr(SPEECH_LOCALE.get(seg['lang'], 'en-IN'))}>{escape(seg['text'])}</Say>"
+        f"language={quoteattr(SPEECH_LOCALE.get(seg['lang'], 'en-IN'))}>{escape(tts.speech_text(seg['text']))}</Say>"
         for seg in segments
     )
 

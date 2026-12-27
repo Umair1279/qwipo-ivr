@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from .. import tts
 from ..ivr_engine import IVRResponse
 
 
@@ -32,11 +33,11 @@ def gather_json(resp: IVRResponse) -> dict:
     """Response body for the Gather applet's dynamic URL (Content-Type: application/json)."""
     exp = resp.expected_input or {"max_digits": 1}
     body = {
-        "gather_prompt": {"text": resp.spoken_text},
+        "gather_prompt": {"text": tts.speech_text(resp.spoken_text)},
         "max_input_digits": exp.get("max_digits", 1),
         "input_timeout": 6,
         "repeat_menu": 2,
-        "repeat_gather_prompt": {"text": resp.spoken_text},
+        "repeat_gather_prompt": {"text": tts.speech_text(resp.spoken_text)},
     }
     if exp.get("finish_on_key"):
         body["finish_on_key"] = exp["finish_on_key"]
