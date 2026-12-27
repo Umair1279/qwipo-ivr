@@ -66,6 +66,9 @@
       $("#tg-busy").checked = s.settings.simulate_after_hours === "true";
     }
     ui.supervisorConfigured = s.supervisor_configured;
+    ui.premiumVoice = s.premium_voice;
+    $("#voice-provider").textContent = "Voice: " + s.voice_provider;
+    $("#ring-card").classList.toggle("hidden", !s.call_me_enabled);
   }
 
   [["#tg-skip", "skip_language_menu"], ["#tg-busy", "simulate_after_hours"]].forEach(([sel, key]) => {
@@ -393,9 +396,10 @@
         if (my === this.token) speechSynthesis.speak(u); else resolve();
       });
     },
-    sayServer(text, lang, my) {
+    sayServer(key, my) {
       return new Promise((resolve, reject) => {
-        const a = new Audio(`/api/tts?lang=${lang}&text=${encodeURIComponent(text)}`);
+        if (!key) return reject(new Error("no clip"));
+        const a = new Audio(`/api/audio/${key}.mp3`);
         this.audio = a;
         a.onended = resolve; a.onerror = reject;
         if (my !== this.token) return resolve();
@@ -410,17 +414,25 @@
         if (my !== this.token) return;
         const voice = this.pick(seg.lang);
         const sentences = seg.text.split(/(?<=[.!?।])\s+/).filter(Boolean);
+        // Natural Sarvam voice from the server when configured; otherwise the browser's own voice.
+        const serverFirst = ui.premiumVoice || !voice;
         try {
-          if (voice) { for (const s of sentences) { if (my !== this.token) return; await this.sayBrowser(s, voice, my); } }
-          else { for (const s of chunk(sentences, 400)) { if (my !== this.token) return; await this.sayServer(s, seg.lang, my); } }
+          if (serverFirst) await this.sayServer(seg.audio_key, my);
+          else { for (const s of sentences) { if (my !== this.token) return; await this.sayBrowser(s, voice, my); } }
         } catch {
-          if (!this.warned[seg.lang]) { this.warned[seg.lang] = true; sysBubble(`No ${seg.lang === "te" ? "Telugu" : seg.lang === "hi" ? "Hindi" : "English"} voice available in this browser: follow the transcript.`); }
+          try {
+            if (my !== this.token) return;
+            if (serverFirst && voice) { for (const s of sentences) { if (my !== this.token) return; await this.sayBrowser(s, voice, my); } }
+            else if (!serverFirst) await this.sayServer(seg.audio_key, my);
+            else throw new Error("no voice");
+          } catch {
+            if (!this.warned[seg.lang]) { this.warned[seg.lang] = true; sysBubble(`No ${seg.lang === "te" ? "Telugu" : seg.lang === "hi" ? "Hindi" : "English"} voice available in this browser: follow the transcript.`); }
+          }
         }
       }
       if (my === this.token) speaking(false);
     },
   };
-  function chunk(sentences, max) { const out = []; let cur = ""; for (const s of sentences) { if ((cur + " " + s).length > max && cur) { out.push(cur); cur = s; } else cur = cur ? cur + " " + s : s; } if (cur) out.push(cur); return out; }
   if ("speechSynthesis" in window) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
   function speaking(on) { $("#speaking").classList.toggle("hidden", !on); }
 
@@ -533,6 +545,17 @@
     if (!silent) sysBubble("You hung up.");
     refresh(true);
   }
+
+  $("#ring-btn").addEventListener("click", async () => {
+    const btn = $("#ring-btn"), phone = $("#ring-phone").value.trim();
+    if (!phone) { toast("Enter your mobile number"); return; }
+    btn.disabled = true; btn.textContent = "Calling…";
+    try {
+      await api("/api/call-me", { method: "POST", body: { phone, persona: $("#ring-persona").value } });
+      toast("Your phone will ring in a few seconds. Answer and use your keypad.", 6000);
+    } catch (err) { toast(err.message, 5000); }
+    finally { setTimeout(() => { btn.disabled = false; btn.textContent = "Ring my phone"; }, 4000); }
+  });
 
   $("#call-btn").addEventListener("click", () => (call.active ? hangUp() : startCall()));
   $("#mute").addEventListener("click", () => {

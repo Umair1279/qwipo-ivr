@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 
-from . import db, order_service
+from . import db, order_service, tts
 from .localization import (LANG_NAMES, LANGUAGE_MENU_SEGMENTS, HUB_TEXT, STATUS_LABEL, STATUS_TEXT, T,
                            format_hour, spell_digits, spoken_ticket, t)
 
@@ -385,6 +385,9 @@ class IVREngine:
             if action != "gather":
                 expected = {}
 
+        for seg in segs:  # every spoken sentence gets a fetchable audio clip
+            seg["audio_key"] = tts.register(seg["lang"], seg["text"],
+                                            prefetch=os.environ.get("TTS_PREFETCH", "1") != "0")
         spoken = " ".join(x["text"] for x in segs)
         resp = IVRResponse(
             call_sid=s["call_sid"], spoken_text=spoken, english_translation=english, language=lang,

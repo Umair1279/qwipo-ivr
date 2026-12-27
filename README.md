@@ -29,6 +29,11 @@ Open the app and click a scenario in the dark **"Try it in 60 seconds"** bar. A 
 | New caller | Unregistered number | `1` `1` `7312#` | Manual order lookup |
 | Supervisor | any | `0` | 8 AM–8 PM IST: transfer. Toggle **Simulate after-hours** → callback ticket |
 
+## Real phone calls and natural voices
+
+- **Ring my phone:** with Twilio configured, a visitor types their Indian mobile number on the dashboard and the IVR calls them within seconds. They answer and press keys on their real phone, and the call shows live on the dashboard ([setup](docs/TWILIO_SETUP.md)).
+- **Natural Indian voices:** prompts are spoken by **Sarvam AI Bulbul** (Indian English, Telugu, Hindi) when `SARVAM_API_KEY` is set, in the simulator and on real calls. Audio is generated once per prompt and cached; the fixed menus are synthesised at boot so the first call doesn't wait. Without a key it falls back to a free voice so the demo never goes silent.
+
 ## What's inside
 
 ```
@@ -36,13 +41,14 @@ backend/
   ivr_engine.py      provider-agnostic state machine (no HTTP, no XML inside)
   order_service.py   the only module that reads orders → swap for Qwipo's order API
   localization.py    every prompt in en-IN / te-IN / hi-IN
+  tts.py             Sarvam AI Bulbul voice (gTTS fallback), cached audio clips for simulator + phone
   adapters/exotel.py Exotel App Bazaar: Gather JSON, Passthru 200/302, Greeting text/plain
   adapters/twilio.py TwiML (<Gather>, <Say> per language, <Dial>)
   adapters/simulator.py  browser softphone + provider payload previews
   app.py             FastAPI: webhooks + ops API + serves the dashboard
   db.py              SQLite schema + sample data
 frontend/            Ops Control Room (plain HTML/CSS/JS, no build step)
-tests/test_ivr.py    45 pytest cases
+tests/test_ivr.py    55 pytest cases
 docs/                demo script, Exotel and Twilio setup
 ```
 
@@ -63,12 +69,12 @@ docs/                demo script, Exotel and Twilio setup
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/uvicorn backend.app:app --reload        # http://localhost:8000
-.venv/bin/python -m pytest tests -q               # 45 passed
+.venv/bin/python -m pytest tests -q               # 55 passed
 ```
 
 or `docker build -t qwipo-ivr . && docker run -p 8000:8000 qwipo-ivr`.
 
-Environment variables (see `.env.example`): `SUPERVISOR_PHONE` (number that 0 rings; empty = demo mode), `DATABASE_PATH`, `PORT`.
+Environment variables (see `.env.example`): `SARVAM_API_KEY` (natural voices), `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` (Ring my phone), `SUPERVISOR_PHONE` (number that 0 rings; empty = demo mode), `DATABASE_PATH`, `PORT`.
 
 ## Deploy
 

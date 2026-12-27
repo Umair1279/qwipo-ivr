@@ -74,6 +74,13 @@ CREATE TABLE IF NOT EXISTS ops_settings (
     value TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS tts_clips (
+    key        TEXT PRIMARY KEY,
+    lang       TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS webhook_log (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     provider      TEXT NOT NULL,

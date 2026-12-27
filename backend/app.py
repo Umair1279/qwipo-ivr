@@ -1,12 +1,16 @@
 """FastAPI entrypoint: telephony webhooks, ops API and the Ops Control Room UI, on one origin."""
 from __future__ import annotations
 
-import io
+import base64
 import json
 import os
 import re
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import uuid
-from collections import OrderedDict
 from contextlib import asynccontextmanager
 from typing import Optional
 
@@ -14,18 +18,30 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import db, order_service
+from . import db, order_service, tts
 from .adapters import exotel, simulator, twilio
 from .ivr_engine import ISSUE_LABELS, IVREngine
-from .localization import STATUS_LABEL
+from .localization import LANGUAGE_MENU_SEGMENTS, LANGS, STATUS_LABEL, t
 
 engine = IVREngine()
 FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
 
+def _prewarm() -> None:
+    """Synthesise the fixed prompts at boot so the first call never waits for audio."""
+    clips = list(LANGUAGE_MENU_SEGMENTS)
+    for lang in LANGS:
+        for parts in (["menu_unknown"], ["welcome", "menu_unknown"], ["ask_order"], ["dispute_menu"]):
+            clips.append((lang, " ".join(t(k, lang) for k in parts)))
+    for lang, text in clips:
+        tts.get_audio(tts.register(lang, text, prefetch=False))
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.init_db()
+    if tts.sarvam_enabled() and os.environ.get("TTS_PREFETCH", "1") != "0":
+        threading.Thread(target=_prewarm, daemon=True).start()
     yield
 
 
@@ -46,6 +62,11 @@ async def _params(request: Request) -> dict:
             except json.JSONDecodeError:
                 pass
     return params
+
+
+def _base_url(request: Request) -> str:
+    """Public https origin (PUBLIC_BASE_URL wins; otherwise from proxy headers)."""
+    return (os.environ.get("PUBLIC_BASE_URL") or str(request.base_url)).rstrip("/")
 
 
 def _caller(p: dict) -> str:
@@ -119,7 +140,7 @@ async def exotel_status(request: Request):
 
 # ---------------------------------------------------------------------------- Twilio
 def _twiml(request, p, resp):
-    xml = twilio.to_twiml(resp)
+    xml = twilio.to_twiml(resp, _base_url(request))
     _log("twilio", request, p, 200, "application/xml", xml)
     return Response(content=xml, media_type="application/xml")
 
@@ -128,7 +149,11 @@ def _twiml(request, p, resp):
 async def twilio_voice(request: Request):
     p = await _params(request)
     sid = p.get("CallSid") or f"TW-{uuid.uuid4().hex[:10]}"
-    return _twiml(request, p, engine.start_call(sid, p.get("From", ""), "twilio"))
+    caller = p.get("From", "")
+    if p.get("Direction", "").startswith("outbound"):
+        # "Ring my phone" demo call: the person answering is p["To"]; they may act as a sample retailer
+        caller = PERSONA_PHONES.get(p.get("persona", "")) or p.get("To", "")
+    return _twiml(request, p, engine.start_call(sid, caller, "twilio"))
 
 
 @app.post("/api/twilio/gather")
@@ -171,26 +196,72 @@ def sim_end(body: dict = Body(...)):
     return {"call_sid": s["call_sid"], "outcome": s["outcome"]}
 
 
-_tts_cache: "OrderedDict[tuple, bytes]" = OrderedDict()
+@app.get("/api/audio/{key}.mp3")
+def audio(key: str):
+    """Audio for a prompt the IVR actually spoke (no free-text endpoint, so credits can't be abused)."""
+    if not re.fullmatch(r"[0-9a-f]{24}", key):
+        raise HTTPException(404)
+    try:
+        data = tts.get_audio(key)
+    except Exception:
+        raise HTTPException(503, "speech service unavailable")
+    if data is None:
+        raise HTTPException(404)
+    return Response(data, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400"})
 
 
-@app.get("/api/tts")
-def tts(lang: str, text: str):
-    """Fallback speech for browsers without a Telugu/Hindi voice (uses gTTS). Simulator only."""
-    if lang not in ("en", "te", "hi") or not text or len(text) > 800:
-        raise HTTPException(400, "bad request")
-    key = (lang, text)
-    if key not in _tts_cache:
+# ---------------------------------------------------------------------------- Ring my phone (Twilio outbound)
+PERSONA_PHONES = {"known": "+919848011111", "dispute": "+919848022222", "qty": "+919848033333", "unknown": ""}
+_call_log: list[tuple[float, str]] = []
+_call_lock = threading.Lock()
+CALLS_PER_NUMBER_PER_HOUR = 3
+CALLS_PER_DAY = 40
+
+
+def call_me_enabled() -> bool:
+    return all(os.environ.get(k) for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER"))
+
+
+@app.post("/api/call-me")
+def call_me(request: Request, body: dict = Body(...)):
+    """Dashboard button: Twilio rings the given Indian mobile and connects it to this IVR."""
+    if not call_me_enabled():
+        raise HTTPException(503, "Phone calls are not configured on this deployment")
+    phone = order_service.normalize_phone(body.get("phone"))
+    if not phone or not re.fullmatch(r"\+91[6-9]\d{9}", phone):
+        raise HTTPException(422, "Enter a 10-digit Indian mobile number")
+    persona = body.get("persona", "unknown")
+    if persona not in PERSONA_PHONES:
+        raise HTTPException(422, "unknown persona")
+    now = time.time()
+    with _call_lock:
+        _call_log[:] = [(ts, n) for ts, n in _call_log if now - ts < 86400]
+        if len(_call_log) >= CALLS_PER_DAY:
+            raise HTTPException(429, "Daily demo call limit reached")
+        if sum(1 for ts, n in _call_log if n == phone and now - ts < 3600) >= CALLS_PER_NUMBER_PER_HOUR:
+            raise HTTPException(429, "This number was called 3 times in the last hour; try again later")
+        _call_log.append((now, phone))
+    base = _base_url(request)
+    sid, token = os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"]
+    form = urllib.parse.urlencode({
+        "To": phone, "From": os.environ["TWILIO_FROM_NUMBER"],
+        "Url": f"{base}/api/twilio/voice?persona={persona}", "Method": "POST",
+        "StatusCallback": f"{base}/api/twilio/status", "StatusCallbackMethod": "POST",
+    }).encode()
+    req = urllib.request.Request(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls.json", data=form, method="POST")
+    req.add_header("Authorization", "Basic " + base64.b64encode(f"{sid}:{token}".encode()).decode())
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            result = json.loads(r.read())
+    except urllib.error.HTTPError as e:
         try:
-            from gtts import gTTS
-            buf = io.BytesIO()
-            gTTS(text=text, lang=lang, tld="co.in").write_to_fp(buf)
+            msg = json.loads(e.read()).get("message", "")
         except Exception:
-            raise HTTPException(503, "speech service unavailable")
-        _tts_cache[key] = buf.getvalue()
-        while len(_tts_cache) > 300:
-            _tts_cache.popitem(last=False)
-    return Response(_tts_cache[key], media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400"})
+            msg = ""
+        raise HTTPException(502, f"Twilio refused the call: {msg or e.code}")
+    except urllib.error.URLError:
+        raise HTTPException(502, "Could not reach Twilio")
+    return {"ok": True, "call_sid": result.get("sid"), "to": phone}
 
 
 # ---------------------------------------------------------------------------- Ops API
@@ -239,6 +310,9 @@ def summary():
         "languages": languages,
         "settings": db.get_settings(),
         "supervisor_configured": bool(engine.supervisor_phone),
+        "voice_provider": tts.provider_name(),
+        "premium_voice": tts.sarvam_enabled(),
+        "call_me_enabled": call_me_enabled(),
     }
 
 

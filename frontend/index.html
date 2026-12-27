@@ -22,6 +22,7 @@
       </div>
       <span class="pill sample" title="All retailers, orders and phone numbers are made up">Prototype · Sample Data</span>
       <span class="pill"><span class="live-dot"></span>Live · refresh 3s</span>
+      <span class="pill" id="voice-provider">Voice: …</span>
     </div>
     <div class="toggles">
       <label class="switch" title="Callers go straight to the English main menu">
@@ -54,6 +55,18 @@
       <button class="step" data-persona="qty"><b>3</b>Wrong quantity (Telugu)</button>
       <button class="step" data-persona="unknown"><b>4</b>New caller, types order no.</button>
     </div>
+  </section>
+
+  <section class="card ring hidden" id="ring-card">
+    <div class="ring-text"><strong>Hear it on a real phone.</strong> Enter an Indian mobile number and the IVR calls you within seconds. Answer, then use your phone's keypad.</div>
+    <select id="ring-persona" aria-label="Act as">
+      <option value="known">Act as Sri Lakshmi Kirana (recognised caller)</option>
+      <option value="dispute">Act as Balaji Super Mart (delivery dispute)</option>
+      <option value="qty">Act as Sai Ganesh Traders (quantity, Telugu)</option>
+      <option value="unknown">As myself (unregistered caller)</option>
+    </select>
+    <input id="ring-phone" inputmode="tel" placeholder="98xxxxxxxx" aria-label="Your mobile number">
+    <button class="btn primary" id="ring-btn">Ring my phone</button>
   </section>
 
   <nav class="tabs" role="tablist">

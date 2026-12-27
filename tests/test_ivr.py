@@ -5,6 +5,7 @@ from datetime import datetime
 
 os.environ["DATABASE_PATH"] = os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ["SUPERVISOR_PHONE"] = "+919000000001"
+os.environ["TTS_PREFETCH"] = "0"  # no network calls from tests
 
 import pytest
 from fastapi.testclient import TestClient
@@ -368,3 +369,105 @@ def test_whatsapp_goes_to_order_registered_number_not_caller(client):
         client.post("/api/sim/input", json={"call_sid": sid, "digits": k})
     call = client.get("/api/calls").json()[0]
     assert call["context"]["whatsapp_to"] == "+919848044444"
+
+
+
+# Voice (Sarvam) -----------------------------------------------------------------------
+from backend import tts
+
+
+@pytest.fixture
+def fake_sarvam(monkeypatch):
+    calls = []
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    monkeypatch.setattr(tts, "_sarvam", lambda lang, text: calls.append((lang, text)) or b"ID3-fake-mp3")
+    tts._mem.clear()
+    return calls
+
+
+def test_twilio_plays_sarvam_audio_with_absolute_urls(client, fake_sarvam):
+    r = client.post("/api/twilio/voice", data={"CallSid": "V1", "From": KNOWN})
+    plays = [p.text for p in ET.fromstring(r.text).iter("Play")]
+    assert len(plays) == 3 and all(p.startswith("http://testserver/api/audio/") for p in plays)
+    audio = client.get(plays[1].replace("http://testserver", ""))
+    assert audio.status_code == 200 and audio.headers["content-type"] == "audio/mpeg"
+    assert fake_sarvam[-1][0] == "te"  # Telugu sentence synthesised by Sarvam
+
+
+def test_twilio_falls_back_to_say_without_sarvam(client, monkeypatch):
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    r = client.post("/api/twilio/voice", data={"CallSid": "V2", "From": KNOWN})
+    assert "<Play>" not in r.text and "<Say" in r.text
+
+
+def test_audio_only_serves_registered_clips(client):
+    assert client.get("/api/audio/" + "0" * 24 + ".mp3").status_code == 404
+    assert client.get("/api/audio/not-a-key.mp3").status_code == 404
+
+
+def test_sarvam_failure_falls_back_to_gtts(monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "k")
+    monkeypatch.setattr(tts, "_sarvam", lambda l, t: (_ for _ in ()).throw(RuntimeError("quota")))
+    monkeypatch.setattr(tts, "_gtts", lambda l, t: b"fallback")
+    assert tts.synthesize("hi", "नमस्ते") == b"fallback"
+
+
+def test_sim_segments_carry_audio_keys(client):
+    r = client.post("/api/sim/start", json={"caller_phone": KNOWN}).json()
+    assert all(len(seg["audio_key"]) == 24 for seg in r["segments"])
+
+
+# Ring my phone ------------------------------------------------------------------------
+@pytest.fixture
+def twilio_env(monkeypatch):
+    for k, v in {"TWILIO_ACCOUNT_SID": "AC123", "TWILIO_AUTH_TOKEN": "tok", "TWILIO_FROM_NUMBER": "+15550001111"}.items():
+        monkeypatch.setenv(k, v)
+    app_module._call_log.clear()
+    sent = []
+
+    class Resp:
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def read(self): return b'{"sid": "CA999"}'
+
+    def fake_urlopen(req, timeout=0):
+        sent.append(req)
+        return Resp()
+    monkeypatch.setattr(app_module.urllib.request, "urlopen", fake_urlopen)
+    return sent
+
+
+def test_call_me_disabled_without_credentials(client, monkeypatch):
+    monkeypatch.delenv("TWILIO_ACCOUNT_SID", raising=False)
+    assert client.post("/api/call-me", json={"phone": "9876543210"}).status_code == 503
+
+
+def test_call_me_places_twilio_call(client, twilio_env):
+    r = client.post("/api/call-me", json={"phone": "98765 43210", "persona": "qty"})
+    assert r.status_code == 200 and r.json()["call_sid"] == "CA999"
+    req = twilio_env[0]
+    assert req.full_url.endswith("/Accounts/AC123/Calls.json")
+    body = req.data.decode()
+    assert "To=%2B919876543210" in body and "persona%3Dqty" in body
+
+
+def test_call_me_validates_and_rate_limits(client, twilio_env):
+    assert client.post("/api/call-me", json={"phone": "12345"}).status_code == 422
+    assert client.post("/api/call-me", json={"phone": "+15551234567"}).status_code == 422
+    for _ in range(3):
+        assert client.post("/api/call-me", json={"phone": "9876543210"}).status_code == 200
+    assert client.post("/api/call-me", json={"phone": "9876543210"}).status_code == 429
+
+
+def test_outbound_call_acts_as_persona(client):
+    r = client.post("/api/twilio/voice?persona=qty",
+                    data={"CallSid": "OB1", "From": "+15550001111", "To": "+919876543210", "Direction": "outbound-api"})
+    assert r.status_code == 200
+    assert client.get("/api/calls").json()[0]["matched_retailer"] == "Sai Ganesh Traders"
+
+
+def test_outbound_call_as_self_is_unregistered(client):
+    client.post("/api/twilio/voice?persona=unknown",
+                data={"CallSid": "OB2", "From": "+15550001111", "To": "+919876543210", "Direction": "outbound-api"})
+    call = client.get("/api/calls").json()[0]
+    assert call["matched_retailer"] is None and call["caller_phone"] == "+919876543210"

@@ -9,6 +9,7 @@ from __future__ import annotations
 from xml.sax.saxutils import escape, quoteattr
 
 from ..ivr_engine import IVRResponse
+from .. import tts
 from ..localization import SPEECH_LOCALE
 
 GATHER_PATH = "/api/twilio/gather"
@@ -17,7 +18,10 @@ GATHER_PATH = "/api/twilio/gather"
 VOICES = {"en": "Polly.Aditi", "hi": "Polly.Aditi", "te": "Google.te-IN-Standard-A"}
 
 
-def _say(segments: list) -> str:
+def _say(segments: list, base_url: str = "") -> str:
+    if tts.sarvam_enabled() and all(seg.get("audio_key") for seg in segments):
+        # natural Sarvam voice, synthesised and cached by our server, fetched by Twilio
+        return "".join(f"<Play>{escape(base_url)}/api/audio/{seg['audio_key']}.mp3</Play>" for seg in segments)
     return "".join(
         f"<Say voice={quoteattr(VOICES.get(seg['lang'], 'Polly.Aditi'))} "
         f"language={quoteattr(SPEECH_LOCALE.get(seg['lang'], 'en-IN'))}>{escape(seg['text'])}</Say>"
@@ -25,8 +29,8 @@ def _say(segments: list) -> str:
     )
 
 
-def to_twiml(resp: IVRResponse) -> str:
-    say = _say(resp.segments)
+def to_twiml(resp: IVRResponse, base_url: str = "") -> str:
+    say = _say(resp.segments, base_url.rstrip("/"))
     if resp.action == "gather":
         exp = resp.expected_input or {}
         attrs = f'input="dtmf" action="{GATHER_PATH}" method="POST" timeout="6" numDigits="{exp.get("max_digits", 1)}"'

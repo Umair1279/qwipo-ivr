@@ -204,3 +204,8 @@ footer { max-width: 1320px; margin: 0 auto; padding: 0 24px 30px; color: var(--m
 
 @media (max-width: 1100px) { .grid-2, .tel-grid, .detail-grid { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .topbar { position: static; } .brand p { display: none; } .brand h1 { font-size: 14px; } .tab { padding: 9px 8px; font-size: 12.5px; } .kpis { grid-template-columns: repeat(2, 1fr); } .topbar-inner, main { padding-left: 14px; padding-right: 14px; } }
+
+.ring { margin-top: 14px; padding: 12px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-color: #a7f3d0; background: var(--brand-soft); }
+.ring .ring-text { flex: 1 1 320px; font-size: 13px; }
+.ring select, .ring input { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: #fff; }
+.ring input { width: 150px; }
